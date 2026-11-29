@@ -26,6 +26,7 @@ export type ProfileStateStartupAuthorityOptions = Omit<
   onPersistenceSaveDelayChanged?: (delayed: boolean) => void
   /** See ProfileStateWorkerAuthorityOptions.writerIdleStopMs. */
   writerIdleStopMs?: number
+  signal?: AbortSignal
 }
 
 export class ProfileStateStartupAuthorityError extends Error {
@@ -63,7 +64,8 @@ export async function createProfileStateStoreForStartup(
         options.onPersistenceFailure ??
         ((error) =>
           console.error('[persistence] Saving has stopped. Restart Orca before continuing.', error))
-    }
+    },
+    options.signal
   )
 }
 

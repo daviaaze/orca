@@ -1,5 +1,8 @@
 import type { Duplex } from 'node:stream'
-import type { BrowserNetworkExecutionRouteResolver } from '../../network/execution-routes/browser-network-execution-route-contract'
+import type {
+  BrowserNetworkExecutionRoute,
+  BrowserNetworkExecutionRouteResolver
+} from '../../network/execution-routes/browser-network-execution-route-contract'
 import type { BrowserNetworkTunnelOpen } from '../../../../shared/browser/network/tunnels/browser-network-tunnel-protocol'
 import type { SshTargetSummary } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import { openExecutionRouteSocketAsDuplex } from '../../network/tunnels/execution-route-socket-duplex'
@@ -29,13 +32,14 @@ export type LocalSshBrowserRouteDependencies = {
 // Keep the SOCKS port stable across SSH reconnects for sessions already proxied through it.
 export class LocalSshBrowserRoute {
   private readonly socks: RemoteBrowserSocksServer
-  private executionRoute: Awaited<ReturnType<BrowserNetworkExecutionRouteResolver>> | null = null
-  private routePromise: Promise<Awaited<ReturnType<BrowserNetworkExecutionRouteResolver>>> | null =
-    null
+  private executionRoute: BrowserNetworkExecutionRoute | null = null
+  private routePromise: Promise<BrowserNetworkExecutionRoute> | null = null
   private listenPromise: Promise<{ host: string; port: number }> | null = null
   // Cancels a route still being resolved, such as a host relay being installed.
   private readonly closing = new AbortController()
   private closed = false
+  private closePromise: Promise<void> | null = null
+  private routeCleanup: Promise<void> = Promise.resolve()
 
   constructor(
     private readonly targetId: string,
@@ -54,15 +58,45 @@ export class LocalSshBrowserRoute {
     return this.listenPromise
   }
 
-  async close(): Promise<void> {
-    if (this.closed) {
-      return
+  close(): Promise<void> {
+    if (!this.closePromise) {
+      this.closed = true
+      this.closing.abort()
+      this.closePromise = this.closeOwnedRoutes()
     }
-    this.closed = true
-    this.closing.abort()
-    const route = this.executionRoute
-    this.executionRoute = null
-    await Promise.all([this.socks.close(), route ? route.close() : Promise.resolve()])
+    return this.closePromise
+  }
+
+  private async closeOwnedRoutes(): Promise<void> {
+    const pending = this.routePromise
+    this.retireExecutionRoute()
+    const results = await Promise.allSettled([
+      this.socks.close(),
+      (async () => {
+        await pending?.catch(() => {})
+        await this.routeCleanup
+      })()
+    ])
+    const failures = results.flatMap((result) =>
+      result.status === 'rejected' ? [result.reason] : []
+    )
+    if (failures.length) {
+      throw new AggregateError(failures, 'Browser SSH route cleanup failed')
+    }
+  }
+
+  private closeExecutionRoute(route: BrowserNetworkExecutionRoute): Promise<void> {
+    const closing = Promise.resolve().then(() => route.close())
+    this.routeCleanup = Promise.allSettled([this.routeCleanup, closing]).then((results) => {
+      const failures = results.flatMap((result) =>
+        result.status === 'rejected' ? [result.reason] : []
+      )
+      if (failures.length) {
+        throw new AggregateError(failures, 'Browser SSH execution route cleanup failed')
+      }
+    })
+    void this.routeCleanup.catch(() => {})
+    return closing
   }
 
   private async openTarget(target: BrowserNetworkTunnelOpen): Promise<Duplex> {
@@ -105,7 +139,7 @@ export class LocalSshBrowserRoute {
     const stale = this.executionRoute
     this.executionRoute = null
     if (stale) {
-      void Promise.resolve(stale.close()).catch(() => {})
+      void this.closeExecutionRoute(stale).catch(() => {})
     }
   }
 
@@ -127,15 +161,16 @@ export class LocalSshBrowserRoute {
       signal: this.closing.signal
     })
     if (this.closed) {
-      void Promise.resolve(route.close()).catch(() => {})
+      await this.closeExecutionRoute(route)
       throw new Error('browser_local_route_closed')
     }
     this.executionRoute = route
     void route.whenInvalidated?.then(() => {
-      if (this.executionRoute === route) {
-        this.executionRoute = null
+      if (this.executionRoute !== route) {
+        return
       }
-      void Promise.resolve(route.close()).catch(() => {})
+      this.executionRoute = null
+      void this.closeExecutionRoute(route).catch(() => {})
     })
     return route
   }
@@ -197,5 +232,11 @@ export async function closeLocalSshBrowserRouteForTarget(targetId: string): Prom
 export async function closeAllLocalSshBrowserRoutes(): Promise<void> {
   const routes = [...routesByTargetId.values()]
   routesByTargetId.clear()
-  await Promise.all(routes.map((route) => route.close().catch(() => {})))
+  const results = await Promise.allSettled(routes.map((route) => route.close()))
+  const failures = results.flatMap((result) =>
+    result.status === 'rejected' ? [result.reason] : []
+  )
+  if (failures.length) {
+    throw new AggregateError(failures, 'Browser SSH routes failed to close')
+  }
 }

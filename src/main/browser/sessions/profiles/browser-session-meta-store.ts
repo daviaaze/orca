@@ -167,3 +167,23 @@ export function forgetBrowserSessionProfileMeta(
     pinnedExtensionIdsByProfileId
   }
 }
+
+/** A cleared jar must not regain its imported source or staged cookies on restart. */
+export function forgetBrowserSessionProfileCookieSource(
+  meta: BrowserSessionMeta,
+  profile: Pick<BrowserSessionProfile, 'id' | 'partition'>,
+  currentProfiles: Iterable<BrowserSessionProfile>
+): Partial<BrowserSessionMeta> {
+  const pendingCookieImports = { ...meta.pendingCookieImports }
+  delete pendingCookieImports[profile.partition]
+  if (profile.id === 'default') {
+    return { defaultSource: null, pendingCookieDbPath: null, pendingCookieImports }
+  }
+  const profiles: BrowserSessionProfile[] = []
+  for (const current of currentProfiles) {
+    if (current.id !== 'default') {
+      profiles.push(current)
+    }
+  }
+  return { profiles, pendingCookieImports }
+}

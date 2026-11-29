@@ -1,5 +1,6 @@
 import { session, type Session } from 'electron'
 import type { BrowserSessionProfile } from '../../../../shared/browser/workspaces/browser-workspace-types'
+import { ownBrowserProfileSession } from '../browser-profile-admission'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import { clearProxySessionCredentials } from '../../../network/proxy-settings'
 import {
@@ -77,6 +78,9 @@ export async function installBrowserSessionPartitionPolicies(
 ): Promise<void> {
   const { partition } = profile
   const sess = session.fromPartition(partition)
+  if (options.permissions !== 'deny') {
+    ownBrowserProfileSession(sess)
+  }
   configureBrowserSessionUserAgentPolicy(sess, options.userAgentExceptions !== false)
   // Route partitions own a SOCKS policy that the app proxy must not overwrite.
   const proxyReady = (

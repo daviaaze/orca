@@ -1,4 +1,8 @@
 import { z } from 'zod'
+import {
+  browserProfileSessionAllowed,
+  runBrowserProfileOperation
+} from '../../sessions/browser-profile-admission'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { BrowserExtensionInvokeResult } from '../../../../shared/browser/extensions/browser-extension-channels'
 import {
@@ -96,6 +100,24 @@ function assertCallerActive(
 
 /** One call or listen request from a page (IPC) or a worker (protocol), caller already verified. */
 export async function handleBrowserExtensionApiRequest(
+  caller: BrowserExtensionCaller,
+  state: HostSessionState,
+  rawRequest: unknown,
+  listenTarget: BrowserExtensionListenTarget
+): Promise<BrowserExtensionInvokeResult> {
+  try {
+    if (!browserProfileSessionAllowed(caller.session)) {
+      throw new BrowserExtensionApiError('Browser profile is not active')
+    }
+    return await runBrowserProfileOperation(() =>
+      invokeBrowserExtensionApiRequest(caller, state, rawRequest, listenTarget)
+    )
+  } catch (error) {
+    return { ok: false, error: errorMessage(error) }
+  }
+}
+
+async function invokeBrowserExtensionApiRequest(
   caller: BrowserExtensionCaller,
   state: HostSessionState,
   rawRequest: unknown,

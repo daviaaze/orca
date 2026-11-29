@@ -5,6 +5,7 @@ import {
   closeBrowserMemoryRenderer,
   startBrowserPageAttach
 } from '../../browser/guest-lifecycle/browser-page-memory'
+import { browserProfileOperationsAllowed } from '../../browser/sessions/browser-profile-admission'
 import { app, session, type BrowserWindow } from 'electron'
 import { join } from 'node:path'
 import { resolveMainBundleDir } from '../../worker-threads/worker-thread-entry-path'
@@ -130,6 +131,10 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
   const docPreviewLinkPreload = join(mainBundleDir, 'doc-preview-link-preload.js')
   const pluginFrameGuestPreload = join(mainBundleDir, 'plugin-frame-guest-preload.js')
   mainWindow.webContents.on('will-attach-webview', (event, webPreferences, params) => {
+    if (!browserProfileOperationsAllowed()) {
+      event.preventDefault()
+      return
+    }
     const src = typeof params.src === 'string' ? params.src : ''
     let attachArgument: string | null = null
     const normalizedSrc = normalizeBrowserNavigationUrl(src)

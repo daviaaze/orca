@@ -5,6 +5,11 @@ import {
 import { isRemoteCliDrivenGuest } from '../../desktop-browser-bridge/remote-cli-driven-workspaces'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import type { Session } from 'electron'
+import {
+  browserProfileSessionAllowed,
+  trackBrowserProfileWork
+} from '../../sessions/browser-profile-admission'
+import type { BrowserSitePermissionMemory } from './browser-site-permission-memory'
 import type { BrowserSessionProfile } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import { hasSystemMediaAccess, requestSystemMediaAccess } from './browser-media-access'
 import {
@@ -89,6 +94,8 @@ export type BrowserSessionPermissionOptions = {
   sitePermissions?: 'saved' | 'session'
   /** Off where another machine can script every page; a person's own paste still works. */
   clipboardRead?: boolean
+  /** Prepared sessions must not capture the outgoing profile's file. */
+  sitePermissionMemory?: BrowserSitePermissionMemory
 }
 
 export function installBrowserSessionPermissionHandlers(
@@ -104,9 +111,10 @@ export function installBrowserSessionPermissionHandlers(
     isAutoGrantedBrowserSessionPermission(permission) ||
     (grantsFileSystem && permission === 'fileSystem')
   const siteMemory =
-    options.sitePermissions === 'session'
+    options.sitePermissionMemory ??
+    (options.sitePermissions === 'session'
       ? sessionBrowserSitePermissions(partition)
-      : savedBrowserSitePermissions(profile.id)
+      : savedBrowserSitePermissions(profile.id))
   registerBrowserSessionSitePermissions(sess, siteMemory)
   registerBrowserSessionNotificationGrant(sess, (pageUrl) =>
     isBrowserSitePermissionAllowed({
@@ -116,6 +124,10 @@ export function installBrowserSessionPermissionHandlers(
     })
   )
   sess.setPermissionRequestHandler((webContents, permission, callback, details) => {
+    if (!browserProfileSessionAllowed(sess)) {
+      callback(false)
+      return
+    }
     if (
       permission === 'openExternal' &&
       browserManager.requestExternalAppLaunch(
@@ -170,8 +182,9 @@ export function installBrowserSessionPermissionHandlers(
       }
       return granted
     }
-    void decide().then(
+    void trackBrowserProfileWork(decide()).then(
       (allowed) => {
+        allowed &&= browserProfileSessionAllowed(sess)
         if (allowed && permission === 'media') {
           protectBrowserGuestMedia(webContents)
         }
@@ -184,6 +197,9 @@ export function installBrowserSessionPermissionHandlers(
     )
   })
   sess.setPermissionCheckHandler((webContents, permission, requestingOrigin, details) => {
+    if (!browserProfileSessionAllowed(sess)) {
+      return false
+    }
     if (deniesRemoteDrivenClipboardRead(permission, webContents?.id, options)) {
       return false
     }

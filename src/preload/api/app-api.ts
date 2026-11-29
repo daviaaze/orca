@@ -16,6 +16,7 @@ import type { WorkspaceSessionState } from '../../shared/workspace-session/works
 import type { KeyboardLayoutSnapshot } from '../../shared/keybindings/keyboard-layout-snapshot'
 import type { KeyboardLayoutChangeEvent } from '../../shared/keybindings/keyboard-layout-events'
 import type { DesktopRelayWrite } from '../../shared/workspace-session/desktop-relay-write'
+import type { ProfileSessionOwner } from '../../shared/orca-profiles/profile-session-owner'
 
 export type AppApi = {
   getSystemLanguageDetection?: (
@@ -47,6 +48,11 @@ export type AppApi = {
     ui: Partial<PersistedUIState>
     /** Relay ids that left `sessions`, applied by main to the keys the window owns. */
     desktopRelays?: DesktopRelayWrite['hosts']
+    /** The Orca profile this window believed was active when it captured this snapshot; main
+     * drops a capture whose profile no longer matches the actually active one (a stale capture
+     * from a window reloading after a profile switch it did not itself request). */
+    activeOrcaProfileId?: string
+    profileOwner?: ProfileSessionOwner
   }) => void
   /** Waits for durable persistence; rejection lets reload/restart abort without losing state. */
   awaitBeforeUnloadCheckpoint: () => Promise<void>

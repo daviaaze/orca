@@ -14,6 +14,7 @@ import type { KeybindingOverrides } from '../../shared/keybindings/types'
 import { installCompanionWindowZoom, zoomCompanionWindow } from './companion-window-zoom'
 import { sharedPreloadWindowArguments } from './shared-preload-window-arguments'
 import { isMacAppPasteInput } from './editing/mac-app-paste-input'
+import { registerProfileUIWindow } from '../startup/profile-startup/profile-ui-windows'
 
 const MIN_WIDTH = 480
 const MIN_HEIGHT = 360
@@ -136,6 +137,7 @@ export function createOrFocusDashboardPopout(
       additionalArguments: sharedPreloadWindowArguments()
     }
   })
+  registerProfileUIWindow(window)
   installPrivilegedWindowNavigationPolicy(window.webContents)
   // Isolated sessions do not inherit the main session's deny-by-default permission policy.
   window.webContents.session.setPermissionRequestHandler((_webContents, _permission, callback) =>

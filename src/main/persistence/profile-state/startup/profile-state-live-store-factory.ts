@@ -21,8 +21,10 @@ export async function createLiveProfileStateStore(
   options: ProfileStateStoreFactoryOptions & {
     assignOnboardingAgentSurfaceCohort?: () => OnboardingAgentSurfaceCohort
   },
-  workerOptions: ProfileStateWorkerAuthorityOptions = {}
+  workerOptions: ProfileStateWorkerAuthorityOptions = {},
+  signal?: AbortSignal
 ): Promise<ProfileStateStoreFactoryResult> {
+  signal?.throwIfAborted()
   const { initialState: initial, ...prepared } = prepareProfileStateStore(options)
 
   // Consume before retirement to preserve the bootstrap revision fence.
@@ -32,8 +34,20 @@ export async function createLiveProfileStateStore(
     initial.authority.retireForWorker(),
     workerOptions
   )
+  const canceled = Promise.withResolvers<never>()
+  const abort = (): void => {
+    // Terminate the speculative thread; racing readiness alone would leak a live writer.
+    void authority
+      .abort()
+      .catch((error: unknown) =>
+        console.error('[persistence] Failed to abort the speculative writer:', error)
+      )
+    canceled.reject(signal?.reason)
+  }
+  signal?.addEventListener('abort', abort, { once: true })
   try {
-    await authority.ready
+    await Promise.race([authority.ready, canceled.promise])
+    signal?.throwIfAborted()
     // COMPAT(layout-owner): profile copy before the layout repairs at load; remove one release after the window-owned path is deleted.
     const skipLayoutOwnerLoadRepairs =
       ORCA_LAYOUT_OWNER_IS_MAIN &&
@@ -53,6 +67,8 @@ export async function createLiveProfileStateStore(
       ...prepared,
       store: new Store({
         dataFile: options.dataFile,
+        profileId: options.profileId,
+        deferProfileBindings: options.deferProfileBindings,
         storageAuthority: options.storageAuthority,
         initializeHomeWorkspace: options.initializeHomeWorkspace,
         assignOnboardingAgentSurfaceCohort:
@@ -69,10 +85,12 @@ export async function createLiveProfileStateStore(
     }
   } catch (error) {
     try {
-      await authority.close()
+      await authority.abort()
     } catch (closeError) {
       console.error('[persistence] Failed to close a refused profile writer:', closeError)
     }
     throw error
+  } finally {
+    signal?.removeEventListener('abort', abort)
   }
 }

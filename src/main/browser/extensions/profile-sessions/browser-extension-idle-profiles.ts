@@ -66,11 +66,21 @@ function hasPages(profileId: string, sess: Electron.Session): boolean {
   return (livePages.get(sess) ?? 0) > 0 || (partition !== null && hasOpenBrowserPages(partition))
 }
 
+export function cancelBrowserExtensionIdleChecks(): void {
+  for (const timer of idleChecks.values()) {
+    clearTimeout(timer)
+  }
+  idleChecks.clear()
+}
+
 function scheduleIdleCheck(profileId: string, sess: Electron.Session): void {
   clearTimeout(idleChecks.get(profileId))
   const partition = getBrowserExtensionProfile(profileId)?.partition ?? null
   const timer = setTimeout(() => {
     idleChecks.delete(profileId)
+    if (getBrowserExtensionSessionForProfile(profileId) !== sess) {
+      return
+    }
     if (hasPages(profileId, sess)) {
       return
     }

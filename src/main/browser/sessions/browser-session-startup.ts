@@ -1,4 +1,12 @@
 import { browserSessionRegistry } from './profiles/browser-session-registry'
+import { app } from 'electron'
+import { isHiddenHelperContents } from '../hidden-helper-window'
+import {
+  browserProfileOwnsSession,
+  browserProfileSessionAllowed,
+  publishBrowserProfileAdmission,
+  trackBrowserProfileWork
+} from './browser-profile-admission'
 import type { BrowserSessionRegistryProfileOptions } from './profiles/browser-session-registry'
 // Initialize route registries and ownership probes before profile startup.
 import { browserRouteSessionRegistry } from '../routing/sessions/browser-route-session-runtime'
@@ -21,6 +29,34 @@ import { ensureLocalBrowserWebRtcGuard } from '../network/egress/local-browser-w
 
 let initialized = false
 let profilesRead = false
+let configuredProfile: BrowserSessionRegistryProfileOptions | null = null
+const materializedProfiles = new Set<string>()
+
+export function browserSessionProfileConfiguration(): BrowserSessionRegistryProfileOptions | null {
+  return configuredProfile
+}
+
+export function browserProfileWasMaterialized(profileId: string): boolean {
+  return materializedProfiles.has(profileId)
+}
+
+export function markBrowserProfileMaterialized(profileId: string): void {
+  materializedProfiles.add(profileId)
+}
+
+/** Synchronous ownership publication; process-wide listeners are never reinstalled. */
+export function publishBrowserSessionProfile(options: BrowserSessionRegistryProfileOptions): void {
+  configureBrowserSitePermissionStore(options.profileDirectory)
+  configureBrowserSiteDisplayStore(options.profileDirectory)
+  configureBrowserExtensionProfileDataDirectory(options.profileDirectory)
+  configureBrowserPasswordVaults(options.profileDirectory)
+  configureBrowserSessionCookieSnapshots(options.profileDirectory)
+  configureBrowserRoutePartitionBindingsForOrcaProfile(options)
+  configurePairedRuntimeBrowserClientHostsForOrcaProfile(options)
+  configuredProfile = options
+  profilesRead = true
+  publishBrowserProfileAdmission(options.orcaProfileId)
+}
 
 export async function initializeBrowserSessionsForApp(
   activeProfile?: BrowserSessionRegistryProfileOptions & {
@@ -37,33 +73,37 @@ export async function initializeBrowserSessionsForApp(
   listenForBrowserSystemDialogs()
   listenForBrowserGuestPageVisibility()
   ensureLocalBrowserWebRtcGuard()
+  app.on('web-contents-created', (_event, contents) => {
+    if (
+      browserProfileOwnsSession(contents.session) &&
+      !browserProfileSessionAllowed(contents.session) &&
+      !isHiddenHelperContents(contents)
+    ) {
+      contents.close({ waitForBeforeUnload: false })
+    }
+  })
 
   if (activeProfile) {
+    publishBrowserSessionProfile(activeProfile)
     browserSessionRegistry.configureForOrcaProfile(activeProfile)
-    configureBrowserSitePermissionStore(activeProfile.profileDirectory)
-    configureBrowserSiteDisplayStore(activeProfile.profileDirectory)
-    configureBrowserExtensionProfileDataDirectory(activeProfile.profileDirectory)
-    configureBrowserPasswordVaults(activeProfile.profileDirectory)
-    configureBrowserSessionCookieSnapshots(activeProfile.profileDirectory)
-    configureBrowserRoutePartitionBindingsForOrcaProfile({
-      orcaProfileId: activeProfile.orcaProfileId,
-      profileDirectory: activeProfile.profileDirectory
-    })
-    configurePairedRuntimeBrowserClientHostsForOrcaProfile({
-      orcaProfileId: activeProfile.orcaProfileId
-    })
-    void import('../routing/partitions/browser-route-partition-storage-runtime')
-      .then(({ collectOrphanedBrowserRoutePartitionStorage }) =>
-        collectOrphanedBrowserRoutePartitionStorage(activeProfile.listLocalSshTargetIds)
-      )
-      .catch((error) => {
-        console.warn('[browser-route-partition] orphan collection failed:', error)
-      })
+    const targetIds = activeProfile.listLocalSshTargetIds?.()
+    void trackBrowserProfileWork(
+      import('../routing/partitions/browser-route-partition-storage-runtime')
+        .then(({ collectOrphanedBrowserRoutePartitionStorage }) =>
+          collectOrphanedBrowserRoutePartitionStorage(targetIds ? () => targetIds : undefined)
+        )
+        .catch((error) => {
+          console.warn('[browser-route-partition] orphan collection failed:', error)
+        })
+    )
   }
 
   // Replay cookies before Chromium opens the live DB via session.fromPartition.
   await browserSessionRegistry.applyPendingCookieImport()
   profilesRead = browserSessionRegistry.initializeBrowserSessionsFromPersistedState()
+  if (activeProfile) {
+    markBrowserProfileMaterialized(activeProfile.orcaProfileId)
+  }
   setBrowserSessionClassifier(
     (candidate) =>
       browserSessionRegistry.profileIdForSession(candidate) !== null ||
@@ -91,10 +131,14 @@ export async function whenBrowserSessionsReadyForRestoredTabs(): Promise<void> {
     import('./proxy/browser-session-proxy')
   ])
   // Why bounded: a slow cookie restore never blocks launch. Cookie writes need no proxy.
-  const cookiesRestored = withTimeout(restoreBrowserSessionCookies(profiles), 3_000, undefined)
+  const cookiesRestored = withTimeout(
+    trackBrowserProfileWork(restoreBrowserSessionCookies(profiles)),
+    3_000,
+    undefined
+  )
   try {
     // Await proxy writes so first guest navigation cannot race them.
-    await awaitBrowserSessionProxies(profiles)
+    await trackBrowserProfileWork(awaitBrowserSessionProxies(profiles))
   } catch {
     console.warn('[proxy] Failed to apply network proxy settings to browser sessions')
   }

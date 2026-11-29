@@ -1,4 +1,11 @@
 {
+  "orcaProfiles": {
+    "switcher": {
+      "defaultName": "Nuevo perfil",
+      "defaultNameNumbered": "Nuevo perfil {{number}}",
+      "servicesWarning": "Perfil cambiado. Reinicia Orca para terminar de aplicar la configuración del perfil."
+    }
+  },
   "agentLaunch": {
     "connectSsh": "Conéctate al host SSH de este espacio de trabajo e inténtalo de nuevo.",
     "sshUnavailable": "El inicio en terminal no está disponible en este host SSH. Abre un terminal en el espacio de trabajo e inicia el agente allí.",

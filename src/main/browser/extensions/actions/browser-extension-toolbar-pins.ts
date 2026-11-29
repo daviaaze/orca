@@ -4,16 +4,18 @@ import {
   withoutExtension
 } from '../profile-sessions/browser-extension-profile-enablement'
 import { browserExtensionSourceProfileId } from '../profile-sessions/browser-extension-route-profiles'
+import { getBrowserExtensionProfileDataDirectory } from '../profile-storage/browser-extension-profile-data-directory'
 
 // Why cached: toolbars refetch on every badge change, and the registry reads its file each call.
 const pinnedByProfileId = new Map<string, string[]>()
 
 /** Pinned extension ids for one browser profile, in pin order; saved with the profile's metadata. */
 export function getPinnedBrowserExtensionIds(profileId: string): string[] {
-  let pinned = pinnedByProfileId.get(profileId)
+  const key = `${getBrowserExtensionProfileDataDirectory()}\0${profileId}`
+  let pinned = pinnedByProfileId.get(key)
   if (!pinned) {
     pinned = browserSessionRegistry.getPinnedExtensionIds(profileId)
-    pinnedByProfileId.set(profileId, pinned)
+    pinnedByProfileId.set(key, pinned)
   }
   return pinned
 }

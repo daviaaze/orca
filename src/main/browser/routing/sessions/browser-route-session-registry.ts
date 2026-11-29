@@ -1,4 +1,5 @@
 import { BrowserClientProfileMetadata } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
+import { runBrowserProfileOperation } from '../../sessions/browser-profile-admission'
 import {
   deriveBrowserRoutePartition,
   type DerivedBrowserRoutePartition
@@ -32,7 +33,11 @@ import {
   rekeyBrowserRouteSessionPage
 } from './browser-route-session-rekey'
 import { retireBrowserRouteSessionRendererPages } from './browser-route-session-renderer-retirement'
-import { retireBrowserRouteSessionPage } from './browser-route-session-retirement'
+import {
+  finalizeBrowserRouteSessionPartitionIfIdle,
+  retireBrowserRouteSessionPage,
+  settleBrowserRouteSessionPageRetirement
+} from './browser-route-session-retirement'
 import type {
   BrowserRoutePreparePageInput,
   BrowserRouteSessionHandle,
@@ -109,7 +114,27 @@ export class BrowserRouteSessionRegistry {
     })
   }
 
+  /** Called under the profile fence, after pending prepares and guest destruction have settled. */
+  async retireAll(): Promise<void> {
+    await Promise.allSettled([...this.pending.values()].map((entry) => entry.promise))
+    for (const state of this.live.values()) {
+      for (const page of state.pages.beginAllRetirements()) {
+        this.settlePageRetirement(state, page)
+      }
+      finalizeBrowserRouteSessionPartitionIfIdle(this.live, this.dependencies, state)
+    }
+    if (this.pending.size || this.live.size) {
+      throw new Error('browser_route_profile_retirement_pending')
+    }
+  }
+
   async preparePage(input: BrowserRoutePreparePageInput): Promise<BrowserRouteSessionHandle> {
+    return runBrowserProfileOperation(() => this.prepareAdmittedPage(input))
+  }
+
+  private async prepareAdmittedPage(
+    input: BrowserRoutePreparePageInput
+  ): Promise<BrowserRouteSessionHandle> {
     assertBrowserRouteProxyEndpoint(input.proxyEndpoint)
     assertBrowserRoutePreparedPageOwner(
       input.browserPageId,
@@ -214,7 +239,7 @@ export class BrowserRouteSessionRegistry {
           input.rendererWebContentsId
         )
       } catch (error) {
-        this.finalizePartitionIfIdle(state)
+        finalizeBrowserRouteSessionPartitionIfIdle(this.live, this.dependencies, state)
         throw error
       }
     } finally {
@@ -284,24 +309,7 @@ export class BrowserRouteSessionRegistry {
   }
 
   private settlePageRetirement(state: PreparedPartition, page: BrowserRoutePageAuthority): void {
-    let retired = false
-    try {
-      retired = this.dependencies.retirePageAuthority({
-        ...page,
-        onRetired: () => this.completePageRetirement(state, page)
-      })
-    } catch {
-      // Keep route policy installed until exact guest destruction can be confirmed.
-    }
-    if (retired) {
-      state.pages.completeRetirement(page)
-    }
-    this.finalizePartitionIfIdle(state)
-  }
-
-  private completePageRetirement(state: PreparedPartition, page: BrowserRoutePageAuthority): void {
-    state.pages.completeRetirement(page)
-    this.finalizePartitionIfIdle(state)
+    settleBrowserRouteSessionPageRetirement(this.live, this.dependencies, state, page)
   }
 
   private clearUnadmittedPartition(state: PreparedPartition): void {
@@ -309,18 +317,6 @@ export class BrowserRouteSessionRegistry {
       this.dependencies.clearPolicies({ partition: state.partition, session: state.session })
     } catch {
       // Unadmitted partitions remain outside every route index.
-    }
-  }
-
-  private finalizePartitionIfIdle(state: PreparedPartition): void {
-    if (!state.pages.isIdle() || this.live.get(state.partition) !== state) {
-      return
-    }
-    this.live.delete(state.partition)
-    try {
-      this.dependencies.clearPolicies({ partition: state.partition, session: state.session })
-    } catch {
-      // Retired partitions remain outside admission when policy cleanup is unavailable.
     }
   }
 }

@@ -4,12 +4,17 @@ import { join } from 'node:path'
 import type { Cookie, Session } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as FsPromises from 'node:fs/promises'
-import type * as SecureFile from '../../../../shared/secure-storage/secure-file'
+import type * as CredentialFileIo from '../../../credentials/credential-file-io'
 import { setSecretStore } from '../../../../shared/secure-storage/secret-store'
 import type { CdpCookie } from '../browser-cdp-cookie'
 import type * as ClearStore from '../browser-cookie-clear-store'
 import type * as Trackers from './browser-session-cookie-tracker'
-import { fakeSession, sessionCookie, type FakeIo } from './testing/fake-cookie-session.test-fixture'
+import {
+  fakeSession,
+  removeCookieSnapshotWithFaults,
+  sessionCookie,
+  type FakeIo
+} from './testing/fake-cookie-session.test-fixture'
 
 const sessions = new Map<string, ReturnType<typeof fakeSession>>()
 const io = vi.hoisted((): FakeIo => ({
@@ -34,29 +39,19 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>()
   return {
     ...actual,
-    rm: async (...args: Parameters<typeof actual.rm>) => {
-      io.rmCalls += 1
-      const hold = io.rmHold
-      if (hold) {
-        await hold
-      }
-      if (io.rmFailures > 0) {
-        io.rmFailures -= 1
-        throw Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' })
-      }
-      return actual.rm(...args)
-    }
+    rm: (...args: Parameters<typeof actual.rm>) =>
+      removeCookieSnapshotWithFaults(actual.rm, io, ...args)
   }
 })
 
 // Counts sealed writes, so a test can show one never landed, not just that a file went later.
-vi.mock('../../../../shared/secure-storage/secure-file', async (importOriginal) => {
-  const actual = await importOriginal<typeof SecureFile>()
+vi.mock('../../../credentials/credential-file-io', async (importOriginal) => {
+  const actual = await importOriginal<typeof CredentialFileIo>()
   return {
     ...actual,
-    writeSecureFile: (...args: Parameters<typeof actual.writeSecureFile>) => {
+    writeCredentialEnvelope: (...args: Parameters<typeof actual.writeCredentialEnvelope>) => {
       io.writes += 1
-      return actual.writeSecureFile(...args)
+      return actual.writeCredentialEnvelope(...args)
     }
   }
 })

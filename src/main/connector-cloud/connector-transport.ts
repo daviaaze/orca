@@ -1,5 +1,6 @@
 import type { z } from 'zod'
 import {
+  SIGNED_OUT,
   requestConnector,
   type ConnectorRequest,
   type ConnectorResult
@@ -43,6 +44,14 @@ export type ConnectorCallOptions = Pick<ConnectorRequest, 'method' | 'timeoutMs'
 export class ConnectorAccountTransport {
   private token: ConnectorToken | null = null
   private pending: Promise<ConnectorResult<ConnectorToken>> | null = null
+  private readonly retired = new AbortController()
+  private readonly calls = new Set<Promise<unknown>>()
+
+  async retire(): Promise<void> {
+    this.retired.abort()
+    await Promise.allSettled([...this.calls, this.pending])
+    this.token = null
+  }
 
   constructor(
     private readonly origin: string,
@@ -60,14 +69,43 @@ export class ConnectorAccountTransport {
     schema: TSchema,
     options: ConnectorCallOptions = {}
   ): Promise<ConnectorResult<z.infer<TSchema>>> {
+    if (this.retired.signal.aborted) {
+      return SIGNED_OUT
+    }
+    const running = this.authorizedCall(path, body, schema, {
+      ...options,
+      signal: options.signal
+        ? AbortSignal.any([options.signal, this.retired.signal])
+        : this.retired.signal
+    })
+    this.calls.add(running)
+    try {
+      return await running
+    } finally {
+      this.calls.delete(running)
+    }
+  }
+
+  private async authorizedCall<TSchema extends z.ZodType>(
+    path: string,
+    body: unknown,
+    schema: TSchema,
+    options: ConnectorCallOptions
+  ): Promise<ConnectorResult<z.infer<TSchema>>> {
     const { requests } = options
     requests?.callStarted()
     try {
+      if (options.signal?.aborted) {
+        return SIGNED_OUT
+      }
       const sent = this.outbound ? await this.outbound(path, body) : body
       const token = await this.ensure()
       if (!token.ok) {
         requests?.noRequest('token')
         return token
+      }
+      if (options.signal?.aborted) {
+        return SIGNED_OUT
       }
       const result = await this.send(token.value, path, sent, schema, options, false)
       if (result.ok || result.status !== 401) {
@@ -81,6 +119,9 @@ export class ConnectorAccountTransport {
       if (!renewed.ok) {
         requests?.noRequest('token')
         return renewed
+      }
+      if (options.signal?.aborted) {
+        return SIGNED_OUT
       }
       return await this.send(renewed.value, path, sent, schema, options, true)
     } finally {
@@ -142,6 +183,9 @@ export class ConnectorAccountTransport {
   }
 
   private async ensure(): Promise<ConnectorResult<ConnectorToken>> {
+    if (this.retired.signal.aborted) {
+      return SIGNED_OUT
+    }
     const cached = this.token
     if (cached && cached.expiresAt - TOKEN_RENEWAL_MARGIN_MS > this.now()) {
       return { ok: true, value: cached }
@@ -149,7 +193,7 @@ export class ConnectorAccountTransport {
     // Concurrent calls share one mint.
     this.pending ??= this.mint()
       .then((minted) => {
-        if (minted.ok) {
+        if (minted.ok && !this.retired.signal.aborted) {
           this.token = minted.value
         }
         return minted
@@ -157,6 +201,7 @@ export class ConnectorAccountTransport {
       .finally(() => {
         this.pending = null
       })
-    return await this.pending
+    const minted = await this.pending
+    return this.retired.signal.aborted ? SIGNED_OUT : minted
   }
 }

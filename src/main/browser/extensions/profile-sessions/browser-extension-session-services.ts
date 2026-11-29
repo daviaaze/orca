@@ -19,7 +19,7 @@ import {
   attachBrowserExtensionDnr,
   whenBrowserExtensionDnrLoaded
 } from '../declarative-net-request/session/browser-extension-dnr-session'
-import { setBrowserExtensionSessionHooks } from './browser-extension-session-loader'
+import { setBrowserExtensionSessionHooks } from './browser-extension-session-hooks'
 import {
   forgetBrowserExtensionCleanStartNeed,
   noteBrowserExtensionNeedsCleanStart,

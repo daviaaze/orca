@@ -6,6 +6,7 @@ import {
   type BrowserSitePermissionKey
 } from '../../../../shared/browser/site-settings/browser-site-permission'
 import { createBrowserProfileSiteStore } from '../browser-profile-site-store'
+import type { BrowserSitePermissionMemory } from './browser-site-permission-memory'
 
 export const BROWSER_SITE_PERMISSIONS_FILE_NAME = 'browser-site-permissions.json'
 
@@ -44,6 +45,19 @@ export function getBrowserSitePermissionDecision(
   return store.get(profileId, origin)?.[permission]
 }
 
+/** Pending prompts keep the file that owned their request, even after a profile cutover. */
+export function captureBrowserSitePermissionMemory(
+  profileId: string,
+  profileDirectory?: string
+): BrowserSitePermissionMemory {
+  const captured = store.capture(profileDirectory)
+  return {
+    get: (origin, permission) => captured.get(profileId, origin)?.[permission],
+    set: (origin, permissions, decision) =>
+      updateDecisions(captured, profileId, origin, permissions, decision)
+  }
+}
+
 /** Null forgets the answer, so the site is asked again. */
 export function setBrowserSitePermissionDecisions(
   profileId: string,
@@ -51,7 +65,17 @@ export function setBrowserSitePermissionDecisions(
   permissions: readonly BrowserSitePermissionKey[],
   decision: BrowserSitePermissionDecision | null
 ): void {
-  const current = store.get(profileId, origin)
+  updateDecisions(store, profileId, origin, permissions, decision)
+}
+
+function updateDecisions(
+  target: Pick<typeof store, 'get' | 'set'>,
+  profileId: string,
+  origin: string,
+  permissions: readonly BrowserSitePermissionKey[],
+  decision: BrowserSitePermissionDecision | null
+): void {
+  const current = target.get(profileId, origin)
   // Coalesced prompts settle once per waiting request; skip the durable write when nothing changes.
   if (permissions.every((permission) => (current?.[permission] ?? null) === decision)) {
     return
@@ -64,7 +88,7 @@ export function setBrowserSitePermissionDecisions(
       delete decisions[permission]
     }
   }
-  store.set(profileId, origin, Object.keys(decisions).length > 0 ? decisions : null)
+  target.set(profileId, origin, Object.keys(decisions).length > 0 ? decisions : null)
 }
 
 export function listBrowserSitePermissions(profileId: string): BrowserSitePermissionEntry[] {

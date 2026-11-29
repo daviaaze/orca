@@ -3,7 +3,7 @@ import { access, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isBrowserRoutePartition } from '../../routing/partitions/browser-route-identity'
 import { getSecretStore, hasSecretStore } from '../../../../shared/secure-storage/secret-store'
-import { writeSecureFile } from '../../../../shared/secure-storage/secure-file'
+import { writeCredentialEnvelope } from '../../../credentials/credential-file-io'
 import { isValidCdpCookie, type CdpCookie } from '../browser-cdp-cookie'
 
 const SNAPSHOT_FORMAT = 'orca-browser-session-cookies-v1'
@@ -20,8 +20,9 @@ function snapshotDirectory(): string {
   return join(profileDirectory ?? app.getPath('userData'), SNAPSHOT_DIRECTORY)
 }
 
-export function snapshotPath(profileId: string): string {
-  return join(snapshotDirectory(), `${encodeURIComponent(profileId)}.json`)
+export function snapshotPath(profileId: string, directory?: string): string {
+  const root = directory ? join(directory, SNAPSHOT_DIRECTORY) : snapshotDirectory()
+  return join(root, `${encodeURIComponent(profileId)}.json`)
 }
 
 // Why its own folder: a profile id can never name a route partition's file, or the reverse.
@@ -106,7 +107,7 @@ export async function writeSessionCookieSnapshot(
     format: SNAPSHOT_FORMAT,
     cookies: getSecretStore().encryptString(JSON.stringify(cookies)).toString('base64')
   }
-  writeSecureFile(filePath, JSON.stringify(persisted))
+  await writeCredentialEnvelope(filePath, JSON.stringify(persisted))
 }
 
 export async function removeSessionCookieSnapshot(filePath: string): Promise<void> {

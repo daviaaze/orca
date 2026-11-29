@@ -10,6 +10,7 @@ import {
 import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
 import { activityMarkRegistryFor } from '../runtime/client/activity-marks/activity-mark-registry'
 import type { ActivityMarkPatch } from '../../shared/agent-status/activity-marks/activity-mark-patch'
+import { assertWindowSessionOwner } from '../persistence/profile-session-owner'
 
 const UI_JIRA_FILTER_IPC_CHANNELS = [
   'ui:getJiraQuickFilters',
@@ -73,7 +74,8 @@ export function registerUIHandlers(
     return store.getUI()
   })
 
-  ipcMain.handle('ui:set', (_event, args: Partial<PersistedUIState>) => {
+  ipcMain.handle('ui:set', (_event, args: Partial<PersistedUIState>, owner?: unknown) => {
+    assertWindowSessionOwner(store, owner)
     // A window a WSL move rewrote under is stale until main reloads it.
     if (!isWslMoveWindowWriteHeld()) {
       store.updateUI(args)
@@ -81,7 +83,8 @@ export function registerUIHandlers(
   })
 
   // The window's Activity marks go per key, so a paired device's change to another key is never overwritten.
-  ipcMain.handle('ui:patchActivityMarks', (_event, patch: ActivityMarkPatch, live?: unknown) => {
+  ipcMain.handle('ui:patchActivityMarks', (_event, patch: ActivityMarkPatch, live?: unknown, owner?: unknown) => {
+    assertWindowSessionOwner(store, owner)
     if (!isWslMoveWindowWriteHeld()) {
       const liveKeys =
         Array.isArray(live) && live.every((key) => typeof key === 'string') ? live : undefined

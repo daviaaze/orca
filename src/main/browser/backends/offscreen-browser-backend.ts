@@ -3,14 +3,12 @@ import { join } from 'node:path'
 import { resolveMainBundleDir } from '../../worker-threads/worker-thread-entry-path'
 import { redactBrowserHistorySnapshot } from '../../../shared/browser/navigation/browser-history-redaction'
 import { redactBrowserMetadata } from '../../../shared/browser/browser-metadata-redaction'
-import { redactKagiSessionToken } from '../../../shared/browser/navigation/browser-url'
 import { BrowserWindow } from 'electron'
+import { runBrowserProfileOperation } from '../sessions/browser-profile-admission'
 import '../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_GUEST_WEB_PREFERENCES } from '../../../shared/browser/guest-lifecycle/browser-guest-web-preferences'
 import { mapSettledWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import type { BrowserBackend, BrowserBackendCreateTab } from '../browser-backend'
-import type { BrowserManager } from '../guest-lifecycle/manager/browser-manager'
-import type { AgentBrowserBridge } from '../agent-browser/agent-browser-bridge'
 import { BrowserError } from '../browser-error'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
 import { installBrowserJavaScriptDialogs } from '../guest-lifecycle/prompts/browser-javascript-dialogs'
@@ -18,11 +16,21 @@ import {
   loadPageWhenReady,
   whenBrowserExtensionsStartFor
 } from '../extensions/profile-sessions/browser-extension-page-start'
-import type { ServeBrowserPageState } from '../../runtime/browser/headless/serve-browser-tab-layout'
 import { followPublicationLeasesWithFrameRate } from './offscreen-page-frame-rate'
 import { mustKeepOffscreenPage, OffscreenPageIdleClock } from './offscreen-page-idle-freeing'
+import {
+  assertRestorableOffscreenPages,
+  endDebuggerSessions,
+  OffscreenProfilePageHistory,
+  type OffscreenBrowserManager,
+  type OffscreenBrowserBackendOptions
+} from './offscreen-page-profile-state'
 import { WEB_CONTENTS_MAX_LISTENERS_PER_EVENT } from '../../window/web-contents-listener-budget'
-import { loadOffscreenPageUrl } from './offscreen-page-load'
+import {
+  beginOffscreenPageLoad,
+  getRequestedOffscreenPageUrl,
+  rememberRequestedOffscreenPageUrl
+} from './offscreen-page-load'
 
 // orca serve has no renderer for webviews; hidden offscreen BrowserWindows host its pages.
 // Headless Linux requires Xvfb; Electron --headless segfaults.
@@ -30,32 +38,20 @@ import { loadOffscreenPageUrl } from './offscreen-page-load'
 const DEFAULT_VIEWPORT_WIDTH = 1280
 const DEFAULT_VIEWPORT_HEIGHT = 800
 const OWNER_RETIREMENT_CONCURRENCY = 4
-const requestedUrlByWindow = new WeakMap<BrowserWindow, string>()
-
-type FreedPage = { worktreeId: string; entries: Electron.NavigationEntry[]; index: number }
 
 export class OffscreenBrowserBackend implements BrowserBackend {
   private readonly windowsByPageId = new Map<string, BrowserWindow>()
   // Reject creates once shutdown starts so pages cannot escape destroyAll's ownership snapshot.
   private shutdownStarted = false
   private readonly pendingOwnerRetirements = new Set<Promise<void>>()
+  private ownerRetirementFailure: unknown
   // A freed page's back/forward list, so waking it under the same id feels like it never left.
-  private readonly freedPages = new Map<string, FreedPage>()
+  private readonly freedPages = new OffscreenProfilePageHistory()
   private readonly idleClock: OffscreenPageIdleClock
 
   constructor(
-    private readonly browserManager: BrowserManager,
-    private readonly options: {
-      getAgentBrowserBridge?: () => Pick<
-        AgentBrowserBridge,
-        'onPageClosed' | 'onProcessSwap' | 'isRoutedPage' | 'holdsPageNetworkState'
-      > | null
-      onPageNavigated?: (page: ServeBrowserPageState) => void
-      /** Only pages whose tab is saved are freed, since their next use restores them from it. */
-      isPageSaved?: (page: { browserPageId: string; worktreeId: string }) => boolean
-      /** How long a page may go without a command, capture or viewer before it is freed; 0 keeps it. */
-      idleFreeMs?: () => number
-    } = {}
+    private readonly browserManager: OffscreenBrowserManager,
+    private readonly options: OffscreenBrowserBackendOptions = {}
   ) {
     this.idleClock = new OffscreenPageIdleClock(() =>
       options.isPageSaved ? (options.idleFreeMs?.() ?? 0) : 0
@@ -63,6 +59,12 @@ export class OffscreenBrowserBackend implements BrowserBackend {
   }
 
   async createTab(params: BrowserBackendCreateTab): Promise<{ browserPageId: string }> {
+    return runBrowserProfileOperation(() => this.createAdmittedTab(params))
+  }
+
+  private async createAdmittedTab(
+    params: BrowserBackendCreateTab
+  ): Promise<{ browserPageId: string }> {
     if (this.shutdownStarted) {
       throw new Error('Offscreen browser backend is shutting down')
     }
@@ -112,7 +114,7 @@ export class OffscreenBrowserBackend implements BrowserBackend {
     win.webContents.setMaxListeners(WEB_CONTENTS_MAX_LISTENERS_PER_EVENT)
     followPublicationLeasesWithFrameRate(win.webContents)
     this.windowsByPageId.set(browserPageId, win)
-    requestedUrlByWindow.set(win, params.url)
+    rememberRequestedOffscreenPageUrl(win, params.url)
     // Server pages have no window to ask in; agents and phones answer their dialogs.
     installBrowserJavaScriptDialogs(win.webContents, () => null)
 
@@ -136,7 +138,9 @@ export class OffscreenBrowserBackend implements BrowserBackend {
       if (this.windowsByPageId.get(browserPageId) !== win) {
         return
       }
-      void this.retirePageOwner(browserPageId)
+      void this.retirePageOwner(browserPageId).catch((error: unknown) =>
+        console.warn('[offscreen-browser] Guest owner retirement failed:', error)
+      )
       this.windowsByPageId.delete(browserPageId)
       this.idleClock.untrack(browserPageId)
       this.browserManager.unregisterGuest(browserPageId)
@@ -171,34 +175,7 @@ export class OffscreenBrowserBackend implements BrowserBackend {
 
     const freed = this.freedPages.get(browserPageId)
     this.freedPages.delete(browserPageId)
-    const url = params.url || 'about:blank'
-    // A woken page comes back with its back/forward list; a failed or superseded restore still
-    // left that history, so only an empty page needs the saved URL.
-    const load = (): Promise<void> =>
-      freed
-        ? win.webContents.navigationHistory
-            .restore({ entries: freed.entries, index: freed.index })
-            .catch(() =>
-              win.webContents.navigationHistory.length() > 0
-                ? undefined
-                : loadOffscreenPageUrl(win, url)
-            )
-        : loadOffscreenPageUrl(win, url)
-    const loaded = extensionsReady
-      ? loadPageWhenReady(win.webContents, extensionsReady, load)
-      : load()
-    void loaded
-      .catch((error) => {
-        console.warn(
-          '[offscreen-browser] page load failed:',
-          error instanceof Error ? error.message : String(error)
-        )
-      })
-      .finally(() => {
-        // Only a first load still held for extensions needs the submitted address; once it
-        // settles, keep no bearer token in main for the life of the window.
-        requestedUrlByWindow.set(win, redactKagiSessionToken(params.url))
-      })
+    beginOffscreenPageLoad(win, params.url, freed, extensionsReady, loadPageWhenReady)
 
     return { browserPageId }
   }
@@ -215,7 +192,7 @@ export class OffscreenBrowserBackend implements BrowserBackend {
     const previousWebContentsId = win.webContents.id
     const worktreeId = this.browserManager.getWorktreeIdForTab(browserPageId)
     // A page still holding its first load for extensions has no URL yet.
-    const url = win.webContents.getURL() || (requestedUrlByWindow.get(win) ?? '')
+    const url = win.webContents.getURL() || getRequestedOffscreenPageUrl(win)
     // Hand the id over in one synchronous step so no command finds the page missing in between.
     this.windowsByPageId.delete(browserPageId)
     this.idleClock.untrack(browserPageId)
@@ -278,14 +255,11 @@ export class OffscreenBrowserBackend implements BrowserBackend {
         this.freedPages.delete(pageId)
       }
     }
-    const history = win.webContents.navigationHistory
-    this.freedPages.set(browserPageId, {
-      worktreeId,
-      entries: redactBrowserHistorySnapshot(history.getAllEntries()),
-      index: history.getActiveIndex()
-    })
+    this.freedPages.remember(browserPageId, win, worktreeId)
     // Downloads outlive the page, as they do when its renderer dies.
-    void this.releasePage(browserPageId, 'guest-destroyed')
+    void this.releasePage(browserPageId, 'guest-destroyed').catch((error: unknown) =>
+      console.warn('[offscreen-browser] Idle page retirement failed:', error)
+    )
   }
 
   private async releasePage(
@@ -324,8 +298,33 @@ export class OffscreenBrowserBackend implements BrowserBackend {
     return win && !win.isDestroyed() ? win.webContents.id : null
   }
 
+  assertCanSuspendForProfileSwitch(): void {
+    assertRestorableOffscreenPages(this.windowsByPageId, this.browserManager, this.options)
+  }
+
+  async suspendForProfileSwitch(): Promise<void> {
+    this.assertCanSuspendForProfileSwitch()
+    const results = await Promise.allSettled(
+      [...this.windowsByPageId].map(([pageId, window]) => {
+        this.freedPages.remember(pageId, window, this.browserManager.getWorktreeIdForTab(pageId)!)
+        return this.releasePage(pageId, 'guest-destroyed')
+      })
+    )
+    await Promise.allSettled(this.pendingOwnerRetirements)
+    const failures = results.flatMap((result) =>
+      result.status === 'rejected' ? [result.reason] : []
+    )
+    if (this.ownerRetirementFailure) {
+      failures.push(this.ownerRetirementFailure)
+    }
+    if (failures.length) {
+      throw new AggregateError(failures, 'Offscreen browser profile drain failed')
+    }
+  }
+
   async destroyAll(): Promise<void> {
     this.shutdownStarted = true
+    this.freedPages.clear()
     const pageIds = [...this.windowsByPageId.keys()]
     await mapSettledWithConcurrency(pageIds, OWNER_RETIREMENT_CONCURRENCY, (pageId) =>
       this.closeTab(pageId)
@@ -338,22 +337,15 @@ export class OffscreenBrowserBackend implements BrowserBackend {
     if (!bridge) {
       return Promise.resolve()
     }
-    const retirement = bridge.onPageClosed(browserPageId).catch(() => {})
+    const retirement = bridge.onPageClosed(browserPageId)
     this.pendingOwnerRetirements.add(retirement)
-    void retirement.finally(() => this.pendingOwnerRetirements.delete(retirement))
+    void retirement.then(
+      () => this.pendingOwnerRetirements.delete(retirement),
+      (error: unknown) => {
+        this.ownerRetirementFailure = error
+        this.pendingOwnerRetirements.delete(retirement)
+      }
+    )
     return retirement
-  }
-}
-
-// Detach before destroy: rejected CDP snapshots can call capturePage during teardown and crash Electron 43.7.8.
-function endDebuggerSessions(win: BrowserWindow): void {
-  const dbg = win.webContents.debugger
-  if (!dbg.isAttached()) {
-    return
-  }
-  try {
-    dbg.detach()
-  } catch {
-    // The page is being destroyed either way; a failed detach must not keep it alive.
   }
 }

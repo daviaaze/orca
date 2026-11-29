@@ -1,5 +1,6 @@
 import { isBrowserRoutePartition } from '../../routing/partitions/browser-route-identity'
 import { waitForBrowserRoutePartitionRetirement } from '../../routing/partitions/browser-route-partition-retirement-gate'
+import { trackBrowserProfileWork } from '../../sessions/browser-profile-admission'
 import {
   removeSessionCookieSnapshot,
   routeSnapshotPath,
@@ -19,13 +20,15 @@ export async function restoreBrowserRoutePartitionSessionCookies(partition: stri
   let restore = routeRestores.get(filePath)
   if (!restore) {
     // Never rejects: a jar that can't be restored still opens, signed out.
-    restore = import('./browser-session-cookie-restore')
-      .then(({ restoreSnapshotTargets }) =>
-        restoreSnapshotTargets([{ label: 'route partition', filePath, partition }])
-      )
-      .catch((error: unknown) =>
-        console.warn('[browser-session-cookies] Route partition restore failed:', error)
-      )
+    restore = trackBrowserProfileWork(
+      import('./browser-session-cookie-restore')
+        .then(({ restoreSnapshotTargets }) =>
+          restoreSnapshotTargets([{ label: 'route partition', filePath, partition }])
+        )
+        .catch((error: unknown) =>
+          console.warn('[browser-session-cookies] Route partition restore failed:', error)
+        )
+    )
     routeRestores.set(filePath, restore)
   }
   return restore

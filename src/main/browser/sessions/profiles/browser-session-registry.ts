@@ -1,6 +1,7 @@
 import { app, session } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
+import { trackBrowserProfileWork } from '../browser-profile-admission'
 import '../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_PARTITION } from '../../../../shared/browser/browser-session-partition'
 import {
@@ -17,6 +18,7 @@ import {
   didReadBrowserSessionMeta,
   forgetBrowserSessionProfileMeta,
   getCachedBrowserExtensionEnabledIds,
+  forgetBrowserSessionProfileCookieSource,
   loadBrowserSessionMeta,
   persistBrowserSessionMeta,
   type BrowserSessionMeta
@@ -52,8 +54,8 @@ export type BrowserSessionRegistryProfileOptions = {
 
 // This registry supplies the partition allowlist used by will-attach-webview.
 
-class BrowserSessionRegistry {
-  private readonly profiles = new BrowserSessionProfileMap()
+export class BrowserSessionRegistry {
+  private profiles = new BrowserSessionProfileMap()
   private activeOrcaProfileId = DEFAULT_LOCAL_ORCA_PROFILE_ID
   private metadataPathOverride: string | null = null
   private defaultPartition = ORCA_BROWSER_PARTITION
@@ -73,6 +75,14 @@ class BrowserSessionRegistry {
     this.resetDefaultProfile()
   }
 
+  /** Adopt only after all destination sessions and owners are ready. */
+  publishPrepared(prepared: BrowserSessionRegistry): void {
+    this.activeOrcaProfileId = prepared.activeOrcaProfileId
+    this.metadataPathOverride = prepared.metadataPathOverride
+    this.defaultPartition = prepared.defaultPartition
+    this.profiles = prepared.profiles
+  }
+
   private resetDefaultProfile(): void {
     this.profiles.set('default', {
       id: 'default',
@@ -83,7 +93,7 @@ class BrowserSessionRegistry {
     })
   }
 
-  private get metadataPath(): string {
+  get metadataPath(): string {
     return (
       this.metadataPathOverride ?? join(app.getPath('userData'), BROWSER_SESSION_META_FILE_NAME)
     )
@@ -97,7 +107,7 @@ class BrowserSessionRegistry {
     this.persistMeta({ profiles: [...this.profiles.values()].filter((p) => p.id !== 'default') })
   }
 
-  private loadPersistedMeta(): BrowserSessionMeta {
+  loadPersistedMeta(): BrowserSessionMeta {
     return loadBrowserSessionMeta(() => this.metadataPath, this.defaultPartition)
   }
 
@@ -105,11 +115,9 @@ class BrowserSessionRegistry {
   initializeBrowserSessionsFromPersistedState(): boolean {
     const meta = this.loadPersistedMeta()
     recordRetiredBrowserSessionProfileUserAgentMigration(meta.profiles, this.activeOrcaProfileId)
-    if (meta.defaultSource) {
-      const current = this.profiles.get('default')
-      if (current && current.source === null) {
-        this.profiles.set('default', { ...current, source: meta.defaultSource })
-      }
+    const current = this.getDefaultProfile()
+    if (meta.defaultSource && current.source === null) {
+      this.profiles.set('default', { ...current, source: meta.defaultSource })
     }
     const hydrated = this.hydrateFromPersisted(meta.profiles)
 
@@ -159,11 +167,7 @@ class BrowserSessionRegistry {
   }
 
   async applyPendingCookieImport(): Promise<void> {
-    try {
-      if (Object.keys(this.loadPersistedMeta().pendingCookieImports).length === 0) {
-        return
-      }
-    } catch {
+    if (Object.keys(this.loadPersistedMeta().pendingCookieImports).length === 0) {
       return
     }
     const staging = await import('../../cookies/staging/browser-session-cookie-staging')
@@ -257,9 +261,11 @@ class BrowserSessionRegistry {
     }
     this.profiles.set(id, profile)
     this.persistProfiles()
-    void import('../../cookies/session-restore/browser-session-cookie-restore')
-      .then(({ trackBrowserSessionCookies }) => trackBrowserSessionCookies(profile))
-      .catch(() => {})
+    void trackBrowserProfileWork(
+      import('../../cookies/session-restore/browser-session-cookie-restore')
+        .then(({ trackBrowserSessionCookies }) => trackBrowserSessionCookies(profile))
+        .catch(() => {})
+    )
     this.onProfilesChanged?.()
     return profile
   }
@@ -314,15 +320,13 @@ class BrowserSessionRegistry {
     try {
       // Clear import metadata first so quitting during storage cleanup cannot leave a stale source badge.
       this.profiles.set(profileId, { ...profile, source: null })
-      const meta = this.loadPersistedMeta()
-      const pendingCookieImports = { ...meta.pendingCookieImports }
-      delete pendingCookieImports[profile.partition]
-      this.persistMeta({
-        ...(profileId === 'default'
-          ? { defaultSource: null, pendingCookieDbPath: null }
-          : { profiles: [...this.profiles.values()].filter((p) => p.id !== 'default') }),
-        pendingCookieImports
-      })
+      this.persistMeta(
+        forgetBrowserSessionProfileCookieSource(
+          this.loadPersistedMeta(),
+          profile,
+          this.profiles.values()
+        )
+      )
       this.onProfilesChanged?.()
 
       const { clearBrowserProfileCookieJar } =
@@ -335,13 +339,13 @@ class BrowserSessionRegistry {
   }
 
   /** False when it rejected an entry: a profile on disk the registry lacks, not a deleted one. */
-  hydrateFromPersisted(profiles: BrowserSessionProfile[]): boolean {
+  hydrateFromPersisted(profiles: BrowserSessionProfile[], installPolicies = true): boolean {
     const valid = profiles.filter((profile) =>
       isValidPersistedBrowserSessionProfile(profile, this.activeOrcaProfileId)
     )
     for (const profile of valid) {
       this.profiles.set(profile.id, profile)
-      if (profile.partition !== this.defaultPartition) {
+      if (installPolicies && profile.partition !== this.defaultPartition) {
         restoreBrowserSessionPartitionPolicies(profile)
       }
     }

@@ -1,4 +1,10 @@
-import type { Session } from 'electron'
+import { webContents, type Session } from 'electron'
+import {
+  browserProfileSessionAllowed,
+  browserProfileOwnsSession,
+  onBrowserProfileAdmissionChanged
+} from '../browser-profile-admission'
+import { isHiddenHelperContents } from '../../hidden-helper-window'
 
 import {
   getProxySessionApplicationReadiness,
@@ -13,6 +19,8 @@ import {
 } from '../partition-policies/browser-session-file-protocol-guard'
 import { reportBrowserSessionWebRequest } from './browser-session-web-request-observer'
 import { holdBrowserSessionWebRequest } from './browser-session-web-request-owner'
+
+const LOCAL_HELPER_DOCUMENT_URL = /^(?:data:|about:|chrome-extension:)/
 
 // Keyed by object so proxy readiness notices find their session without a scan.
 const gatedSessions = new Map<
@@ -60,6 +68,12 @@ onProxySessionReadinessChanged((proxySession) => {
   }
 })
 
+onBrowserProfileAdmissionChanged(() => {
+  for (const { session } of gatedSessions.values()) {
+    refresh(session)
+  }
+})
+
 /**
  * Any session listener makes every page request wait on main (Electron's per-request loader
  * gate), so the gate listens only while it can change an outcome: until the session's newest
@@ -72,6 +86,7 @@ function refresh(session: Session): void {
     return
   }
   const needed =
+    !browserProfileSessionAllowed(session) ||
     gateHoldsBySession.has(session) ||
     !isProxySessionApplicationReady(session) ||
     (session.extensions?.getAllExtensions().length ?? 0) > 0
@@ -88,6 +103,19 @@ function listen(session: Session): () => void {
     reportBrowserSessionWebRequest(session, 'onBeforeRequest', details)
     // Rechecked after every wait: a newer policy can start applying before the held request leaves.
     const proceed = (): void => {
+      // Cookie/CDP and native-extension helpers need local documents while their session is fenced.
+      if (LOCAL_HELPER_DOCUMENT_URL.test(details.url)) {
+        const contents =
+          details.webContentsId === undefined ? null : webContents.fromId(details.webContentsId)
+        if (contents && isHiddenHelperContents(contents)) {
+          callback({})
+          return
+        }
+      }
+      if (!browserProfileSessionAllowed(session)) {
+        callback({ cancel: true })
+        return
+      }
       const readiness = getProxySessionApplicationReadiness(session)
       if (readiness === true) {
         answerBrowserSessionBeforeRequest(session, details, callback)
@@ -151,6 +179,9 @@ export function installBrowserSessionRequestGate(session: Session): void {
 }
 
 export function removeBrowserSessionRequestGate(session: Session): void {
+  if (browserProfileOwnsSession(session) && !browserProfileSessionAllowed(session)) {
+    return
+  }
   const gated = gatedSessions.get(session)
   if (!gated) {
     return

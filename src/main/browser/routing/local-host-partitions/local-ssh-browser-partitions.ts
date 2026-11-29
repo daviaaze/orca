@@ -1,4 +1,5 @@
 import { app, session, webContents, type Session, type WebContents } from 'electron'
+import { runBrowserProfileOperation } from '../../sessions/browser-profile-admission'
 import { closeRouteGuest } from '../guest-authority/browser-route-guest-guard'
 import { activeBrowserRoutePartitionOrcaProfileId } from '../partitions/browser-route-partition-binding-runtime'
 import {
@@ -21,6 +22,7 @@ import {
 import { getSshTargetRegistryStore } from '../../../ssh/targets/ssh-target-registry'
 import {
   closeLocalSshBrowserRouteForTarget,
+  closeAllLocalSshBrowserRoutes,
   probeLocalSshBrowserRouteForwarding,
   retainLocalSshBrowserRoute
 } from './local-ssh-browser-route'
@@ -91,9 +93,18 @@ export async function prepareLocalSshBrowserPartition(input: {
   /** The error card's "Try anyway" bypasses the forwarding probe. */
   skipProbe?: boolean
 }): Promise<{ partition: string }> {
+  return runBrowserProfileOperation(() => preparePartitionForCurrentProfile(input))
+}
+
+async function preparePartitionForCurrentProfile(input: {
+  targetId: string
+  browserProfileId: string
+  skipProbe?: boolean
+}): Promise<{ partition: string }> {
   browserSessionRegistry.requireRouteBrowserProfile(input.browserProfileId)
   // Keep skipped probes separate so "Check again" cannot reuse a bypassed success.
   const identityKey = JSON.stringify([
+    activeBrowserRoutePartitionOrcaProfileId(),
     input.targetId,
     input.browserProfileId,
     input.skipProbe === true
@@ -203,6 +214,12 @@ export async function releaseLocalSshBrowserPartitionsForTarget(targetId: string
   await releasePreparedPartitions((pending) => pending.targetId === targetId)
 }
 
+/** Closes tunnels and forgets runtime authorities, never the partition's stored data or bindings. */
+export async function suspendLocalSshBrowserPartitions(): Promise<void> {
+  await closeAllLocalSshBrowserRoutes()
+  await releasePreparedPartitions(() => true)
+}
+
 async function releasePreparedPartitions(
   owns: (pending: PendingLocalSshPartition) => boolean,
   released = new Set<string>()
@@ -227,6 +244,7 @@ async function releasePreparedPartitions(
         preparedByPartition.delete(prepared.partition)
         // Close guests before clearing storage so they cannot recreate cookies after bindings are removed.
         const partitionSession = session.fromPartition(prepared.partition)
+        partitionBySession.delete(partitionSession)
         if (!contentsBySession) {
           contentsBySession = new Map()
           for (const contents of webContents.getAllWebContents()) {

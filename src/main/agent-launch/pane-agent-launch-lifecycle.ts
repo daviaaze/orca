@@ -24,6 +24,7 @@ import { agentLaunchFailureCode } from '../runtime/rpc/methods/agent-launch/agen
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { TerminalCreateOptions } from '../runtime/terminal/launch/terminal-create-options'
 import type { Store } from '../persistence/loading-store/store'
+import { trackProfileOperation } from '../persistence/loading-store/profile-operation-admission'
 
 export type PaneAgentLaunch = {
   runtime: OrcaRuntimeService
@@ -201,7 +202,7 @@ export function endPaneAgentLaunch(
 function stopClosed(launch: PaneAgentLaunch): void {
   const handle = launch.runtime.getTerminalHandleForPaneKey(launch.paneKey)
   if (handle) {
-    void launch.runtime.closeTerminal(handle).catch(() => {})
+    void trackProfileOperation(launch.runtime.closeTerminal(handle)).catch(() => {})
   }
   launch.running.finish({ kind: 'withdrawn' })
 }

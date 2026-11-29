@@ -5,6 +5,7 @@ import { ipcRenderer } from 'electron'
 import type { PersistedUIState } from '../../../shared/orca-profiles/persisted-ui-state-types'
 import type { KeybindingActionId } from '../../../shared/keybindings/types'
 import type { PreloadApi } from '../../api-types'
+import { invokeProfileSessionWrite } from '../../renderer/profile-session-writes'
 import type {
   RemoteCliBrowserScopeQuery,
   RemoteCliBrowserScopeReply
@@ -16,9 +17,9 @@ export const uiStateAndMenuCommandsApi = {
   getJiraSavedFilters: () => ipcRenderer.invoke('ui:getJiraSavedFilters'),
   mutateJiraSavedFilters: (mutation) => ipcRenderer.invoke('ui:mutateJiraSavedFilters', mutation),
   get: () => ipcRenderer.invoke('ui:get'),
-  set: (args) => ipcRenderer.invoke('ui:set', args),
-  setWithAck: (args) => ipcRenderer.invoke('ui:set', args),
-  patchActivityMarks: (patch, live) => ipcRenderer.invoke('ui:patchActivityMarks', patch, live),
+  set: (args) => invokeProfileSessionWrite('ui:set', args),
+  setWithAck: (args) => invokeProfileSessionWrite('ui:set', args),
+  patchActivityMarks: (patch, live) => invokeProfileSessionWrite('ui:patchActivityMarks', patch, live),
   recordFeatureInteraction: (id) => ipcRenderer.invoke('ui:recordFeatureInteraction', id),
   onStateChanged: (callback: (ui: PersistedUIState) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, ui: PersistedUIState): void => callback(ui)
