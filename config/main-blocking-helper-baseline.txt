@@ -125,8 +125,6 @@
 4 src/main/browser/cookies/imports/import-validated-cookies.ts
 3 src/main/browser/cookies/route-partition/browser-route-partition-cookie-import.ts # browser cookie source detection moved here from the import IPC and client-route import
 1 src/main/browser/cookies/route-partition/browser-ssh-route-cookie-import.ts # same source detection as the local import IPC
-1 src/main/browser/cookies/session-restore/browser-session-cookie-restore.ts
-1 src/main/browser/cookies/session-restore/browser-session-cookie-snapshot-file.ts
 5 src/main/browser/cookies/sources/browser-cookie-detection.ts
 4 src/main/browser/cookies/sources/browser-cookie-firefox-import.ts
 5 src/main/browser/cookies/sources/browser-cookie-key.ts
@@ -368,7 +366,7 @@
 6 src/main/copilot/hook-service.ts
 4 src/main/core-desktop/desktop-core-composition.ts # moved unchanged from main-process-ready-runtime.ts (one-shot startup composition)
 1 src/main/core-desktop/desktop-core-shutdown.ts # moved unchanged from main-process-quit.ts (one-shot quit metadata clear)
-2 src/main/core-desktop/renderer-shutdown-checkpoint-service.ts # moved unchanged from ipc/renderer-shutdown-checkpoint.ts (unload staging drift report)
+2 src/main/core-desktop/renderer-shutdown-checkpoint-service.ts # unload staging drift diagnostics; profile admission now reads the live Store rather than the disk-backed index
 4 src/main/crash-reporting/capture/appimage-crashpad-handler-exit.ts
 1 src/main/crash-reporting/capture/crashpad-capture.ts
 2 src/main/crash-reporting/process-exits/process-gone-diagnostics.ts
@@ -658,7 +656,7 @@
 1 src/main/ipc/runtime-environments/managed-orcad/runtime-environment-recipe-vm-wake.ts
 1 src/main/ipc/runtime-environments/mobile-relay/runtime-environment-mobile-relay-hosts.ts
 1 src/main/ipc/runtime-environments/runtime-environments.ts
-2 src/main/ipc/session.ts
+2 src/main/ipc/session.ts # per-document synchronous owner capture precedes hydration; an old renderer cannot relabel its session snapshots after cutover
 1 src/main/ipc/settings/lazy-settings-import-and-app-icon-ipc.ts # app-icon charge moved from settings.ts; the module imports on first invoke, so existsSync never runs at boot
 2 src/main/ipc/settings/settings.ts
 3 src/main/ipc/shell/shell.ts
@@ -848,7 +846,7 @@
 6 src/main/orca-profiles/project-transfer/profile-active-transfer.ts
 2 src/main/orca-profiles/project-transfer/profile-project-domain-move-intent.ts
 10 src/main/orca-profiles/project-transfer/profile-project-domain-state.ts
-13 src/main/orca-profiles/project-transfer/profile-project-move-intent.ts
+11 src/main/orca-profiles/project-transfer/profile-project-move-intent.ts
 2 src/main/orca-profiles/project-transfer/profile-project-move-record.ts
 15 src/main/orca-profiles/project-transfer/profile-project-state-file.ts
 2 src/main/orca-profiles/project-transfer/profile-project-transfer-migration.ts
@@ -1361,6 +1359,7 @@
 2 src/main/startup/profile-startup/desktop-profile-instance-lock.ts
 5 src/main/startup/profile-startup/profile-state-recovery-preflight.ts
 2 src/main/startup/profile-startup/single-instance-lock.ts
+4 src/main/startup/profile-startup/swap-active-profile.ts # one-shot, user-triggered profile switch: recover interrupted transfers before the destination store opens
 12 src/main/startup/pty-startup/main-process-pty-startup.ts
 1 src/main/startup/quit/main-process-quit.ts # superseded-session unlink on a rare memory-only sign-in or rotation stays ordered with the sync saves, sign-out and quit flush (#44285)
 6 src/main/startup/runtime-startup/launch-serve-mode.ts # one-shot headless serve startup split out of main-process-runtime-launch.ts for lazy desktop boot (net -1)

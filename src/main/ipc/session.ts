@@ -38,8 +38,21 @@ import {
   type WorkspaceSessionEntriesPatch,
   type WorkspaceSessionEntriesPatchResult
 } from '../../shared/workspace-session/workspace-session-entries-patch'
+import { assertWindowSessionOwner } from '../persistence/profile-session-owner'
+import { reloadCommittedProfileWindow } from '../startup/profile-startup/profile-window-navigation'
 
 export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeService): void {
+  ipcMain.on('session:owner', (event) => {
+    const owner = store.getProfileSessionOwner()
+    event.returnValue = owner
+    // A preload may run during the drain, then finish startup after the proxy commits.
+    event.sender.once('dom-ready', () => {
+      const live = store.getProfileSessionOwner()
+      if (owner.profileId !== live.profileId || owner.generation !== live.generation) {
+        reloadCommittedProfileWindow(event.sender)
+      }
+    })
+  })
   // Why: renderer saves would change a fenced host's frozen source partition, or write back what a
   // WSL move rewrote under this window before main reloads it.
   const isFenced = (hostId?: string | null): boolean =>
@@ -81,7 +94,9 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
     }
   }
 
-  const relayApplier = registerDesktopRelayHandlers(store, isFenced)
+  const relayApplier = registerDesktopRelayHandlers(store, isFenced, (owner) =>
+    assertWindowSessionOwner(store, owner)
+  )
 
   ipcMain.handle(
     'session:set',
@@ -89,8 +104,10 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
       _event,
       args: WorkspaceSessionState,
       hostId?: string | null,
-      options?: WindowSessionSetOptions
+      options?: WindowSessionSetOptions,
+      owner?: unknown
     ): WorkspaceSessionSetResult => {
+      assertWindowSessionOwner(store, owner)
       if (isFenced(hostId)) {
         return { status: 'skipped' }
       }
@@ -151,9 +168,13 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
     return { status: 'applied', ...withRelays }
   }
 
-  ipcMain.handle('session:patch', (_event, args: WorkspaceSessionPatch, hostId?: string | null) => {
-    patchWindowSession(() => args, hostId)
-  })
+  ipcMain.handle(
+    'session:patch',
+    (_event, args: WorkspaceSessionPatch, hostId?: string | null, owner?: unknown) => {
+      assertWindowSessionOwner(store, owner)
+      patchWindowSession(() => args, hostId)
+    }
+  )
 
   // Changed keys only: rebuilt into whole fields from the stored partition, then saved as a patch.
   ipcMain.handle(
@@ -162,8 +183,10 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
       _event,
       args: WorkspaceSessionEntriesPatch,
       hostId?: string | null,
-      relays?: unknown
+      relays?: unknown,
+      owner?: unknown
     ): WorkspaceSessionEntriesPatchResult => {
+      assertWindowSessionOwner(store, owner)
       const result = patchWindowSession(
         (stored) => applyWorkspaceSessionEntriesPatch(stored, args),
         hostId,
@@ -186,7 +209,12 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
   // Window saves cannot shrink main-owned membership; closes must commit explicitly.
   ipcMain.handle(
     'session:close-terminal-surface',
-    (_event, args: { worktreeId?: unknown; target?: unknown; reason?: unknown } | undefined) => {
+    (
+      _event,
+      args: { worktreeId?: unknown; target?: unknown; reason?: unknown } | undefined,
+      owner?: unknown
+    ) => {
+      assertWindowSessionOwner(store, owner)
       const target = parseTerminalSurfaceCloseTarget(args?.target)
       if (typeof args?.worktreeId !== 'string' || !target) {
         throw new Error('invalid_terminal_surface')

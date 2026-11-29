@@ -1,7 +1,12 @@
+import {
+  runExclusiveProfileStoreOperation,
+  sealProfileStoreOperationsForRelaunch
+} from '../../startup/profile-startup/profile-store-exclusion'
 import { ipcMain, type WebContents } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import { relaunchApp, type AppRelaunchReason } from '../../startup/quit/app-relaunch'
 import { quitProcess } from '../../startup/quit/process-quit-request'
+import { swapActiveProfile } from '../../startup/profile-startup/swap-active-profile'
 import type {
   CreateLocalOrcaProfileArgs,
   CreateLocalOrcaProfileResult,
@@ -29,10 +34,7 @@ import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-path
 import { transferOrcaProfileProject } from '../../orca-profiles/project-transfer/profile-project-transfer'
 import { transferActiveProfileProject } from '../../orca-profiles/project-transfer/profile-active-transfer'
 import { findOrcaProfileProjectsByPath } from '../../orca-profiles/catalog/profile-project-presence'
-import {
-  flushActiveProfileBeforeFileMutation,
-  flushActiveProfileBeforeRelaunch
-} from '../../orca-profiles/storage/profile-persistence-deadline'
+import { flushActiveProfileBeforeFileMutation } from '../../orca-profiles/storage/profile-persistence-deadline'
 import { normalizeExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { OrcaAccountService } from '../../orca-profiles/orca-account-service'
 import {
@@ -119,14 +121,24 @@ async function runBeforeProfileRelaunch(
 type ProfileRelaunchReason = Extract<AppRelaunchReason, `profile-${string}`>
 
 function scheduleProfileRelaunch(reason: ProfileRelaunchReason, sender: WebContents): void {
-  if (!sender.isDestroyed()) {
-    sender.send('app:restart-committed')
-  }
+  const unseal = sealProfileStoreOperationsForRelaunch()
   setTimeout(() => {
-    relaunchApp(reason)
-    // Normal quit preserves renderer scrollback, PTY teardown, stats flush and final daemon checkpoints.
-    quitProcess()
+    try {
+      relaunchApp(reason)
+      // Normal quit preserves renderer scrollback, PTY teardown, stats flush and final daemon checkpoints.
+      quitProcess()
+    } catch (error) {
+      unseal()
+      console.error('[orca-profiles] Relaunch failed:', error)
+    }
   }, 150)
+  try {
+    if (!sender.isDestroyed()) {
+      sender.send('app:restart-committed')
+    }
+  } catch (error) {
+    console.warn('[orca-profiles] Could not notify the relaunching renderer:', error)
+  }
 }
 
 export function registerOrcaProfileActionHandlers(
@@ -146,21 +158,17 @@ export function registerOrcaProfileActionHandlers(
 
   ipc.handle(
     'orcaProfiles:switch',
-    async (event, args: SwitchOrcaProfileArgs): Promise<SwitchOrcaProfileResult> => {
+    async (_event, args: SwitchOrcaProfileArgs): Promise<SwitchOrcaProfileResult> => {
       const profileId = profileIdFromArgs(args)
       const current = getOrcaProfileListState()
       if (profileId === current.activeProfileId) {
         return { status: 'already-active' }
       }
-
-      // Flush the source profile before switching the startup index; keep its writer alive through relaunch cleanup.
-      await flushActiveProfileBeforeRelaunch(store)
-      setActiveOrcaProfile(profileId)
-      await runBeforeProfileRelaunch(options.onBeforeRelaunch)
-
-      scheduleProfileRelaunch('profile-switch', event.sender)
-
-      return { status: 'relaunching' }
+      // Unlike relaunch, the process stays alive after this: do not pass
+      // onBeforeRelaunch (it sets isQuitting and fences cloud services for a
+      // real shutdown). swapActiveProfile already flushes the outgoing store.
+      await swapActiveProfile(profileId)
+      return { status: 'switched' }
     }
   )
 
@@ -171,43 +179,47 @@ export function registerOrcaProfileActionHandlers(
       rawArgs: TransferOrcaProfileProjectArgs
     ): Promise<TransferOrcaProfileProjectResult> => {
       const args = transferProjectArgsFromUnknown(rawArgs)
-      const current = getOrcaProfileListState()
-      if (args.targetProfileId === current.activeProfileId) {
-        throw new Error('active_target_orca_profile_transfer_requires_relaunch')
-      }
-      if (args.mode === 'move' && args.sourceProfileId === current.activeProfileId) {
-        // Finish transfer before relaunch side effects so validation failure cannot strand the app quitting.
-        const result = await transferActiveProfileProject(
-          args,
-          getProfileUserDataPath(),
-          store,
-          async () => {
-            await runBeforeProfileRelaunch(options.onBeforeRelaunch)
-            scheduleProfileRelaunch('profile-transfer', event.sender)
-          }
-        )
-        if (result.status === 'transferred') {
-          await runBeforeProfileRelaunch(options.onBeforeRelaunch)
-          try {
-            setActiveOrcaProfile(args.targetProfileId)
-          } finally {
-            // The source has already changed and its writer cannot resume.
-            scheduleProfileRelaunch('profile-transfer', event.sender)
-          }
-          return { ...result, willRelaunch: true }
+      // Check the target against the active profile inside the lock: a switch
+      // committing between the check and the writes would split the transfer.
+      return runExclusiveProfileStoreOperation(async () => {
+        const current = getOrcaProfileListState()
+        if (args.targetProfileId === current.activeProfileId) {
+          throw new Error('active_target_orca_profile_transfer_requires_relaunch')
         }
-        return result
-      }
-      if (args.sourceProfileId !== current.activeProfileId) {
-        await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
-        return transferOrcaProfileProject(args, getProfileUserDataPath())
-      }
-      const maintenance = await flushActiveProfileBeforeFileMutation(store)
-      try {
-        return transferOrcaProfileProject(args, getProfileUserDataPath())
-      } finally {
-        await maintenance.resume()
-      }
+        if (args.mode === 'move' && args.sourceProfileId === current.activeProfileId) {
+          // Finish transfer before relaunch side effects so validation failure cannot strand the app quitting.
+          const result = await transferActiveProfileProject(
+            args,
+            getProfileUserDataPath(),
+            store,
+            async () => {
+              await runBeforeProfileRelaunch(options.onBeforeRelaunch)
+              scheduleProfileRelaunch('profile-transfer', event.sender)
+            }
+          )
+          if (result.status === 'transferred') {
+            await runBeforeProfileRelaunch(options.onBeforeRelaunch)
+            try {
+              setActiveOrcaProfile(args.targetProfileId)
+            } finally {
+              // The source has already changed and its writer cannot resume.
+              scheduleProfileRelaunch('profile-transfer', event.sender)
+            }
+            return { ...result, willRelaunch: true }
+          }
+          return result
+        }
+        if (args.sourceProfileId !== current.activeProfileId) {
+          await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
+          return transferOrcaProfileProject(args, getProfileUserDataPath())
+        }
+        const maintenance = await flushActiveProfileBeforeFileMutation(store)
+        try {
+          return transferOrcaProfileProject(args, getProfileUserDataPath())
+        } finally {
+          await maintenance.resume()
+        }
+      })
     }
   )
 

@@ -1,6 +1,56 @@
 import type { BrowserWindow } from 'electron'
+import { redactKagiSessionToken } from '../../../shared/browser/navigation/browser-url'
+import type { loadPageWhenReady } from '../extensions/profile-sessions/browser-extension-page-start'
 
 const LOAD_TIMEOUT_MS = 30_000
+const requestedUrlByWindow = new WeakMap<BrowserWindow, string>()
+
+export type FreedOffscreenPage = {
+  worktreeId: string
+  entries: Electron.NavigationEntry[]
+  index: number
+}
+
+export function rememberRequestedOffscreenPageUrl(win: BrowserWindow, url: string): void {
+  requestedUrlByWindow.set(win, url)
+}
+
+export function getRequestedOffscreenPageUrl(win: BrowserWindow): string {
+  return requestedUrlByWindow.get(win) ?? ''
+}
+
+export function beginOffscreenPageLoad(
+  win: BrowserWindow,
+  requestedUrl: string,
+  freed: FreedOffscreenPage | undefined,
+  extensionsReady: Promise<void> | null,
+  loadWhenReady: typeof loadPageWhenReady
+): void {
+  const url = requestedUrl || 'about:blank'
+  // A history restore may fail after filling the page; only an empty page needs the saved URL.
+  const load = (): Promise<void> =>
+    freed
+      ? win.webContents.navigationHistory
+          .restore({ entries: freed.entries, index: freed.index })
+          .catch(() =>
+            win.webContents.navigationHistory.length() > 0
+              ? undefined
+              : loadOffscreenPageUrl(win, url)
+          )
+      : loadOffscreenPageUrl(win, url)
+  const loaded = extensionsReady ? loadWhenReady(win.webContents, extensionsReady, load) : load()
+  void loaded
+    .catch((error) => {
+      console.warn(
+        '[offscreen-browser] page load failed:',
+        error instanceof Error ? error.message : String(error)
+      )
+    })
+    .finally(() => {
+      // Once the first load settles, retain no bearer token for the life of the window.
+      requestedUrlByWindow.set(win, redactKagiSessionToken(requestedUrl))
+    })
+}
 
 /** Resolves once the page settles; only a main-frame load failure rejects. */
 export async function loadOffscreenPageUrl(win: BrowserWindow, url: string): Promise<void> {

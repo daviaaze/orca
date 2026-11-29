@@ -158,8 +158,11 @@ export class BrowserExtensionProfileDocumentStore {
       while (this.running) {
         await this.running
       }
-      if (!this.hasPendingWork() || !(await this.runPass())) {
+      if (!this.hasPendingWork()) {
         return
+      }
+      if (!(await this.runPass())) {
+        throw new Error('Could not save extension storage')
       }
     }
   }

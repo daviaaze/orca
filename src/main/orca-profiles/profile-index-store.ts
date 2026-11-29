@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { dirname } from 'node:path'
 import { writeRollingFileBackup } from '../filesystem/rolling-file-backup'
@@ -104,6 +105,13 @@ function readProfileIndexFile(indexPath: string): OrcaProfileIndex | null {
 export function readProfileIndex(indexPath: string): OrcaProfileIndex | null {
   // Recover from backup rather than orphan other profiles by resetting a corrupt index.
   return readProfileIndexFile(indexPath) ?? readProfileIndexFile(`${indexPath}.bak`)
+}
+
+/** A live cutover needs the published owner, never startup recovery from a backup or a new index. */
+export async function readPublishedProfileIndex(
+  indexPath: string
+): Promise<OrcaProfileIndex | null> {
+  return normalizeProfileIndex(JSON.parse(await readFile(indexPath, 'utf-8')))
 }
 
 function readExistingProfileIndex(indexPath: string): OrcaProfileIndex | null {

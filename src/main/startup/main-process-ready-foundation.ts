@@ -19,7 +19,7 @@ import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { loadWslMoveFence } from '../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { wslHostsGateOpen, wslHostsServing } from '../wsl/host-lifecycle/wsl-host-gate'
-import { createProfileStateStoreForStartup } from '../persistence/profile-state/startup/profile-state-startup-authority'
+import { createActiveProfileStateStore } from './profile-startup/active-profile-state-store'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { initializeBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
 import { scheduleSecretProtectionGapReport } from '../host/deferred-secret-protection-report'
@@ -48,7 +48,7 @@ import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { isAgentStatusHooksEnabled } from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { reportProfileStateWriteFailure } from './profile-startup/profile-state-write-failure'
 import { reportProfileStateSaveDelay } from './profile-startup/profile-state-save-delay'
-
+import { makeSwappableStore } from '../persistence/loading-store/store-swap'
 export async function initializeReadyFoundation(): Promise<void> {
   logStartupMilestone('app-ready')
   configureMacMenuDeadKeyGuard()
@@ -164,7 +164,7 @@ export async function initializeReadyFoundation(): Promise<void> {
     await loadWslMappedDriveAnswers(getAppEnvironment().getPath('userData'))
   }
   loadWslMoveFence(getAppEnvironment().getPath('userData'))
-  const profileState = await createProfileStateStoreForStartup({
+  const profileState = await createActiveProfileStateStore({
     userDataPath: getProfileUserDataPath(),
     dataFile: profile.dataFile,
     databaseFile: profile.stateDatabaseFile,
@@ -181,7 +181,7 @@ export async function initializeReadyFoundation(): Promise<void> {
     runtime: 'desktop',
     migrated: profileState.migrated
   }
-  const store = profileState.store
+  const store = makeSwappableStore(profileState.store)
   state.store = store
   const nativeSettings = createStoreNativeSettingsProjection(store)
   state.nativeSettings = nativeSettings
@@ -266,7 +266,7 @@ export async function initializeReadyFoundation(): Promise<void> {
   setDefaultWslDistroOverride(store.getSettings().terminalWindowsWslDistro ?? null)
   followNativeSettingChanges(nativeSettings, {
     canonicalUserDataPath,
-    profileId: profile.profile.id,
+    profileId: () => state.activeOrcaProfile!.profile.id,
     hangWatchdog
   })
   store.onSettingsChanged((updates, settings) => {

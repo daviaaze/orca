@@ -237,14 +237,23 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
     return true
   }
 
-  unregisterAll(): void {
+  assertProfileSwitchReady(): void {
+    // Undelivered completion events also belong to A; let its renderer consume them first.
+    if (this.downloadsById.size > 0) {
+      throw new Error('orca_browser_profile_switch_protected_state: pending download')
+    }
+  }
+
+  unregisterAll(reason: 'page-closed' | 'guest-destroyed' = 'page-closed'): void {
     this.grabSessionController.cancelAll('evicted')
-    for (const downloadId of this.downloadsById.keys()) {
-      this.cancelDownloadInternal(downloadId, 'Orca is shutting down.')
+    if (reason === 'page-closed') {
+      for (const downloadId of this.downloadsById.keys()) {
+        this.cancelDownloadInternal(downloadId, 'Orca is shutting down.')
+      }
     }
     browserDownloadDestinationReservations.clear()
     for (const browserTabId of this.webContentsIdByTabId.keys()) {
-      this.unregisterGuest(browserTabId)
+      this.unregisterGuest(browserTabId, reason)
     }
     this.policyAttachedGuestIds.clear()
     this.agentLedGuestIds.clear()

@@ -18,7 +18,7 @@ let hostPageQuery: ((environmentId: string, browserPageId: string) => boolean) |
 export function configurePairedRuntimeBrowserClientHostsForOrcaProfile(options: {
   orcaProfileId: string
 }): void {
-  if (activeOrcaProfileId && activeOrcaProfileId !== options.orcaProfileId) {
+  if (activeOrcaProfileId !== options.orcaProfileId && clientHostRouteIdentities.size > 0) {
     throw new Error('paired_runtime_browser_client_host_profile_conflict')
   }
   activeOrcaProfileId = options.orcaProfileId

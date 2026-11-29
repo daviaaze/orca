@@ -15,6 +15,7 @@ import type { Store } from '../persistence/loading-store/store'
 import { splitBotsByOlderBuildSupport, withGitHubMembersTagged } from '../../shared/bot-types'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
 import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
+import { ConnectorProfileWork } from './connector-profile-work'
 
 const LINEAR_LOGIN_REFRESH_DELAY_MS = 30_000
 
@@ -35,6 +36,8 @@ export type ConnectorHost = {
   refreshLinearLogins: () => void
   /** Stops the host work's timers, for a host that stops without exiting. */
   stop: () => void
+  /** Holds and joins outgoing profile work without permanently shutting this host down. */
+  pauseForProfileSwitch?: () => Promise<(profileChanged?: boolean) => void>
 }
 
 /**
@@ -48,6 +51,7 @@ export function installConnectorHost({
   kind,
   isFenced
 }: ConnectorHostOptions): ConnectorHost {
+  const profileWork = new ConnectorProfileWork()
   const gitHubInstallations = new ConnectorGitHubInstallations({
     account: () => connectorAccount(userDataPath),
     fetchState: () =>
@@ -132,11 +136,18 @@ export function installConnectorHost({
   }
   // Once the account's orgs are known, people saved before orgs had rows go in each of them.
   gitHubInstallations.onChange(() => {
+    if (isFenced() || profileWork.paused) {
+      return
+    }
     const ids = gitHubInstallations.ids()
     for (const bot of store.getBots()) {
       if (withGitHubMembersTagged(bot, ids) !== bot) {
-        runtime.bots
-          .update(bot.id, (saved) => ({ members: withGitHubMembersTagged(saved, ids).members }))
+        void profileWork
+          .run(() =>
+            runtime.bots.update(bot.id, (saved) => ({
+              members: withGitHubMembersTagged(saved, ids).members
+            }))
+          )
           .catch((error: unknown) => console.warn('[bots] could not tag GitHub people', error))
       }
     }
@@ -187,6 +198,37 @@ export function installConnectorHost({
   return {
     gitHubInstallations,
     refreshLinearLogins,
+    pauseForProfileSwitch: async () => {
+      profileWork.hold()
+      const avatarsHeld = avatars.holdForProfileSwitch()
+      const [connection, settled] = await Promise.allSettled([
+        connector?.pauseForProfileSwitch(),
+        profileWork.settle([avatarsHeld.settled])
+      ])
+      if (connection.status === 'rejected' || settled.status === 'rejected') {
+        try {
+          if (connection.status === 'fulfilled') {
+            connection.value?.()
+          }
+        } finally {
+          profileWork.resume()
+          avatarsHeld.resume()
+        }
+        throw connection.status === 'rejected'
+          ? connection.reason
+          : settled.status === 'rejected'
+            ? settled.reason
+            : undefined
+      }
+      return (profileChanged = false) => {
+        try {
+          connection.value?.(profileChanged)
+        } finally {
+          profileWork.resume()
+          avatarsHeld.resume()
+        }
+      }
+    },
     stop: () => stops.splice(0).forEach((stop) => stop())
   }
 }

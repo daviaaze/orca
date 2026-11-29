@@ -1,6 +1,7 @@
 import { linkBrowserExtensionsToRouteSession } from './profile-sessions/browser-extension-route-sessions'
 import { browserExtensionSourceProfileId } from './profile-sessions/browser-extension-route-profiles'
 import { app, ipcMain, webContents } from 'electron'
+import { trackBrowserProfileWork } from '../sessions/browser-profile-admission'
 import { isHiddenHelperContents } from '../hidden-helper-window'
 import { BROWSER_EXTENSIONS_CHANGED_CHANNEL } from '../../../shared/browser/extensions/browser-extension-types'
 import { BROWSER_EXTENSION_WEB_STORE_CHANNEL } from '../../../shared/browser/extensions/browser-extension-webstore'
@@ -55,17 +56,35 @@ export function initializeBrowserExtensionSupport(options: {
   /** The saved workspace session, which names browser pages not loaded yet (discarded tabs). */
   savedBrowserTabs?: SavedBrowserTabsSource
 }): void {
-  void import('./profile-storage/browser-extension-retired-profile-storage')
-    .then(({ removeRetiredBrowserExtensionProfileStorage }) =>
-      removeRetiredBrowserExtensionProfileStorage()
-    )
-    .catch((error: unknown) => {
-      console.warn('[browser-extensions] Could not remove retired profile storage:', error)
-    })
+  void trackBrowserProfileWork(
+    import('./profile-storage/browser-extension-retired-profile-storage')
+      .then(({ removeRetiredBrowserExtensionProfileStorage }) =>
+        removeRetiredBrowserExtensionProfileStorage()
+      )
+      .catch((error: unknown) => {
+        console.warn('[browser-extensions] Could not remove retired profile storage:', error)
+      })
+  )
   savedBrowserTabs = options.savedBrowserTabs ?? null
   setBrowserExtensionSupportEnabled(options.enabled)
   if (options.enabled) {
     installBrowserExtensionSupport()
+  }
+}
+
+export function prepareBrowserExtensionProfile(options: {
+  enabled: boolean
+  savedBrowserTabs: SavedBrowserTabsSource
+}): () => void {
+  if (options.enabled) {
+    installBrowserExtensionSupport()
+  }
+  return () => {
+    savedBrowserTabs = options.savedBrowserTabs
+    setBrowserExtensionSupportEnabled(options.enabled)
+    setSavedBrowserTabsSource(savedBrowserTabs, (id) =>
+      browserSessionRegistry.resolveKnownPartition(id)
+    )
   }
 }
 
@@ -113,7 +132,7 @@ export function switchBrowserExtensionSupport(enabled: boolean): Promise<void> {
     .catch((error: unknown) => {
       console.warn('[browser-extensions] Could not switch extension support:', error)
     })
-  return switching
+  return trackBrowserProfileWork(switching)
 }
 
 /** Process-wide hosts and listeners; each one checks per session, so they stay once installed. */

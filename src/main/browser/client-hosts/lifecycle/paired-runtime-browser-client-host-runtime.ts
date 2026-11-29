@@ -1,7 +1,6 @@
 import { BROWSER_CLIENT_PROFILE_SWITCH_CAPABILITY } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
-import { createHash } from 'node:crypto'
 import path from 'node:path'
-import { app } from 'electron'
+import { runBrowserProfileOperation } from '../../sessions/browser-profile-admission'
 import {
   BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY,
   BROWSER_CLIENT_EXPECT_URL_HOST_CAPABILITY
@@ -17,7 +16,6 @@ import {
   getPreferredPairedRuntimeConnection,
   type KnownRuntimeEnvironment
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { BrowserClientNetworkRouteRegistry } from '../../network/client-routes/browser-client-network-route-registry'
 import {
   browserAuthorityExecutionHostStorageIdentity,
   legacyBrowserNativeExecutionHostStorageIdentity
@@ -46,7 +44,6 @@ import {
   PairedRuntimeBrowserClientHostRegistry,
   type PairedRuntimeBrowserClientHostStart
 } from './paired-runtime-browser-client-host-registry'
-import { PairedRuntimeBrowserNetworkRoute } from '../../network/execution-routes/paired-runtime-browser-network-route'
 import { derivePairedRuntimeBrowserAuthorityIdentity } from '../leases/paired-runtime-browser-authority-identity'
 import type { BrowserClientPageAuthorityIdentity } from '../../client-pages/execution/browser-client-page-command-executor-dependencies'
 import {
@@ -63,6 +60,15 @@ import {
   registerPairedRuntimeBrowserClientHostPageQuery,
   type ClientHostRouteIdentity
 } from './paired-runtime-browser-client-host-state'
+import {
+  browserClientFileStagingRoot,
+  createPairedRuntimeBrowserNetworkRoutes,
+  reportBrowserClientHostError
+} from './paired-runtime-browser-client-host-resources'
+import {
+  restorePairedBrowserClientHosts,
+  type BrowserHostStartOptions
+} from './paired-runtime-browser-client-host-restoration'
 
 export {
   configurePairedRuntimeBrowserClientHostsForOrcaProfile,
@@ -78,14 +84,18 @@ type ProductionBrowserClientHostStart = PairedRuntimeBrowserClientHostStart &
     orcaProfileId: string
     storageScope: string
     environmentLabel: string
+    environment: KnownRuntimeEnvironment
   }
+const hostOwnership = new Map<string, symbol>()
 
 const browserClientHosts =
   new PairedRuntimeBrowserClientHostRegistry<ProductionBrowserClientHostStart>({
     createComposition: (input) => {
+      const owner = Symbol(input.environmentId)
+      hostOwnership.set(input.environmentId, owner)
       // Authority replacement rebinds this composition-owned transport to the new lease.
       const fileChannel = new BrowserClientFileChannelTransport()
-      const stagingRoot = browserClientFileStagingRoot(input.environmentId)
+      const stagingRoot = browserClientFileStagingRoot(input.environmentId, input.orcaProfileId)
       const uploadStaging = new BrowserClientUploadStaging(path.join(stagingRoot, 'uploads'))
       let executor: BrowserClientPageCommandExecutor | null = null
       const downloadRelay = new BrowserClientDownloadRelay({
@@ -104,7 +114,13 @@ const browserClientHosts =
         onClosing: routes.release,
         initialInput: input,
         createRoutes: (next, authority) =>
-          createNetworkRoutes(next.connection, authority, next.storageScope, input.environmentId),
+          createPairedRuntimeBrowserNetworkRoutes({
+            connection: next.connection,
+            authority,
+            authorityStorageKey: next.storageScope,
+            onError: reportBrowserClientHostError,
+            onUnavailable: (error) => retireFailedEnvironmentHost(input.environmentId, error, owner)
+          }),
         createExecutor: (next, { retainNetworkRoute, onPageUnavailable }) => {
           executor = new BrowserClientPageCommandExecutor({
             orcaProfileId: next.orcaProfileId,
@@ -148,7 +164,7 @@ const browserClientHosts =
               BROWSER_CLIENT_EXPECT_URL_HOST_CAPABILITY,
               BROWSER_CLIENT_FILE_CHANNEL_HOST_CAPABILITY
             ],
-            handler,
+            handler: (...args) => runBrowserProfileOperation(() => handler(...args)),
             acquireInitialization: (event) => executor?.acquireInitialization(event),
             getPageInventory,
             pageReconciliationProtocolVersion: 1,
@@ -162,7 +178,7 @@ const browserClientHosts =
           routes.pageMetadata.bind(host)
           return host
         },
-        onError: (error) => retireFailedEnvironmentHost(input.environmentId, error)
+        onError: (error) => retireFailedEnvironmentHost(input.environmentId, error, owner)
       })
     }
   })
@@ -171,10 +187,15 @@ registerPairedRuntimeBrowserClientHostPageQuery((environmentId, browserPageId) =
   browserClientHosts.hostsPage(environmentId, browserPageId)
 )
 
-export async function startPairedRuntimeBrowserClientHost(options: {
-  environment: KnownRuntimeEnvironment
-  authorityRuntimeId: string
-}): Promise<BrowserClientHostLeaseAuthority> {
+export async function startPairedRuntimeBrowserClientHost(
+  options: BrowserHostStartOptions
+): Promise<BrowserClientHostLeaseAuthority> {
+  return runBrowserProfileOperation(() => startHostForCurrentProfile(options))
+}
+
+async function startHostForCurrentProfile(
+  options: BrowserHostStartOptions
+): Promise<BrowserClientHostLeaseAuthority> {
   const orcaProfileId = getActivePairedRuntimeBrowserOrcaProfileId()
   if (!orcaProfileId) {
     throw new Error('paired_runtime_browser_client_host_profile_unavailable')
@@ -210,8 +231,15 @@ export async function startPairedRuntimeBrowserClientHost(options: {
     orcaProfileId,
     storageScope: routeIdentity.storageScope,
     environmentLabel: options.environment.name,
-    ...authorityIdentity
+    ...authorityIdentity,
+    environment: options.environment
   })
+  if (
+    getActivePairedRuntimeBrowserOrcaProfileId() !== orcaProfileId ||
+    !browserClientHosts.ownsAuthority(options.environment.id, authority)
+  ) {
+    throw new Error('paired_runtime_browser_client_host_start_superseded')
+  }
   const previous = clientHostRouteIdentities.get(options.environment.id)
   clientHostRouteIdentities.set(options.environment.id, routeIdentity)
   if (JSON.stringify(previous) !== JSON.stringify(routeIdentity)) {
@@ -224,6 +252,7 @@ export function closePairedRuntimeBrowserClientHostEnvironment(
   environmentId: string,
   error?: Error
 ): Promise<boolean> {
+  hostOwnership.delete(environmentId)
   if (clientHostRouteIdentities.delete(environmentId)) {
     notifyRouteProfilesChanged()
   }
@@ -235,13 +264,27 @@ export function retirePairedRuntimeBrowserClientHostEnvironment(
   environmentId: string,
   error?: Error
 ): Promise<boolean> {
+  hostOwnership.delete(environmentId)
   if (clientHostRouteIdentities.delete(environmentId)) {
     notifyRouteProfilesChanged()
   }
   return browserClientHosts.retireEnvironment(environmentId, error)
 }
 
+export async function suspendPairedRuntimeBrowserClientHosts(): Promise<() => Promise<void>> {
+  hostOwnership.clear()
+  const restore = await browserClientHosts.suspendAll()
+  clientHostRouteIdentities.clear()
+  return () =>
+    restorePairedBrowserClientHosts(restore, {
+      profileId: getActivePairedRuntimeBrowserOrcaProfileId,
+      start: startHostForCurrentProfile,
+      isRetired: (environmentId) => browserClientHosts.isEnvironmentRetired(environmentId)
+    })
+}
+
 export function shutdownPairedRuntimeBrowserClientHosts(): Promise<void> {
+  hostOwnership.clear()
   if (clientHostRouteIdentities.size > 0) {
     clientHostRouteIdentities.clear()
     notifyRouteProfilesChanged()
@@ -249,38 +292,10 @@ export function shutdownPairedRuntimeBrowserClientHosts(): Promise<void> {
   return browserClientHosts.close()
 }
 
-function createNetworkRoutes(
-  connection: PairedRuntimeConnection,
-  authority: BrowserClientHostLeaseAuthority,
-  authorityStorageKey: string,
-  environmentId: string
-): BrowserClientNetworkRouteRegistry {
-  return new BrowserClientNetworkRouteRegistry({
-    authority,
-    authorityStorageKey,
-    createRoute: (executionHost) =>
-      new PairedRuntimeBrowserNetworkRoute({
-        connection,
-        lease: authority,
-        executionHost,
-        executionHostRevision: executionHost.kind === 'native' ? executionHost.revision : 0,
-        onError: reportBrowserClientHostError,
-        // Retire the host after bounded recovery fails so its pages cannot keep issuing doomed requests.
-        onUnavailable: (error) => retireFailedEnvironmentHost(environmentId, error)
-      })
-  })
-}
-
-function browserClientFileStagingRoot(environmentId: string): string {
-  const scope = createHash('sha256').update(environmentId).digest('hex').slice(0, 16)
-  return path.join(app.getPath('temp'), 'orca-browser-file-channel', scope)
-}
-
-function reportBrowserClientHostError(error: Error): void {
-  console.warn('[browser-client-host] Client host unavailable:', error.message)
-}
-
-function retireFailedEnvironmentHost(environmentId: string, error: Error): void {
+function retireFailedEnvironmentHost(environmentId: string, error: Error, owner: symbol): void {
+  if (hostOwnership.get(environmentId) !== owner) {
+    return
+  }
   reportBrowserClientHostError(error)
   // Retire the route identity too, or cookie imports could target a dead partition.
   void closePairedRuntimeBrowserClientHostEnvironment(environmentId, error).catch((closeError) => {

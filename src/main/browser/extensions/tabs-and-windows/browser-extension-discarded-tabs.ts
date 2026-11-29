@@ -147,6 +147,10 @@ export function setSavedBrowserTabsSource(
   resolvePartition: PartitionResolver
 ): void {
   stopWatchingWrites?.()
+  if (source !== next) {
+    assignedByPageId.clear()
+    unloadedPageIds.clear()
+  }
   source = next
   resolveKnownPartition = resolvePartition
   stopWatchingWrites =

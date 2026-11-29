@@ -31786,6 +31786,16 @@
     "activity": "Activity",
     "activityNew": "New activity"
   },
+  "orcaProfiles": {
+    "switcher": {
+      "menu": "Profiles",
+      "new": "New profile",
+      "defaultName": "New Profile",
+      "defaultNameNumbered": "New Profile {{number}}",
+      "servicesWarning": "Profile switched. Restart Orca to finish applying profile settings.",
+      "switching": "Switching…"
+    }
+  },
   "chats": {
     "delete": {
       "updateHost": "Update {{host}} to delete chats",

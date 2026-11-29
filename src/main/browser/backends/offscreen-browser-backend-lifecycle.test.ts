@@ -32,6 +32,16 @@ class MockWebContents extends EventEmitter {
   url = ''
   title = ''
   destroyed = false
+  readonly navigationHistory = {
+    getAllEntries: () => (this.url ? [{ url: this.url, title: this.title }] : []),
+    getActiveIndex: () => 0,
+    length: () => (this.url ? 1 : 0),
+    restore: vi.fn(
+      async ({ entries, index = 0 }: { entries: Electron.NavigationEntry[]; index?: number }) => {
+        this.url = entries[index].url
+      }
+    )
+  }
 
   constructor(id: number) {
     super()
@@ -58,6 +68,7 @@ class MockWebContents extends EventEmitter {
       queueMicrotask(() => this.emit('did-fail-load', {}, -105, 'ERR_NAME_NOT_RESOLVED', url, true))
     } else if (mocks.finishLoads) {
       queueMicrotask(() => this.emit('did-finish-load'))
+      this.url = url
     }
     return Promise.resolve()
   }
@@ -96,7 +107,29 @@ vi.mock('../extensions/profile-sessions/browser-extension-page-start', async (im
   whenBrowserExtensionsStartFor: () => mocks.extensionsReady
 }))
 
+vi.mock('../guest-lifecycle/manager/registration/browser-guest-discard-protection', () => ({
+  readBrowserGuestDiscardAdmission: (contents: { id: number }) => ({
+    webContentsId: contents.id,
+    protection: 'discardable',
+    reason: 'clean'
+  })
+}))
 import { OffscreenBrowserBackend } from './offscreen-browser-backend'
+import type { OffscreenBrowserManager } from './offscreen-page-profile-state'
+import { publishBrowserProfileAdmission } from '../sessions/browser-profile-admission'
+
+function createManager(overrides: Partial<OffscreenBrowserManager> = {}): OffscreenBrowserManager {
+  return {
+    registerOffscreenGuest: () => true,
+    unregisterGuest: vi.fn(),
+    getWorktreeIdForTab: () => 'wt',
+    closePopupPage: async () => false,
+    getSessionProfileIdForTab: () => 'default',
+    isAgentUsingPage: () => false,
+    getPopupPages: () => [],
+    ...overrides
+  }
+}
 
 describe('OffscreenBrowserBackend lifecycle', () => {
   beforeEach(() => {
@@ -119,15 +152,7 @@ describe('OffscreenBrowserBackend lifecycle', () => {
 
   it('publishes safe page metadata while the offscreen guest retains its native URL', async () => {
     const onPageNavigated = vi.fn()
-    const browserManager = {
-      registerOffscreenGuest: () => true,
-      unregisterGuest: () => {}
-    }
-    const backend = new OffscreenBrowserBackend(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this fixture supplies the two manager methods used by create/close.
-      browserManager as never,
-      { onPageNavigated }
-    )
+    const backend = new OffscreenBrowserBackend(createManager(), { onPageNavigated })
     await backend.createTab({ browserPageId: 'private-page', url: 'about:blank', worktreeId: 'wt' })
     const guest = mocks.windows[0].webContents
     guest.url = 'https://kagi.com/search?token=offscreen-secret&q=one'
@@ -147,15 +172,7 @@ describe('OffscreenBrowserBackend lifecycle', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     let startExtensions = (): void => {}
     mocks.extensionsReady = new Promise<void>((resolve) => (startExtensions = resolve))
-    const browserManager = {
-      registerOffscreenGuest: () => true,
-      unregisterGuest: () => {},
-      getWorktreeIdForTab: () => 'wt'
-    }
-    const backend = new OffscreenBrowserBackend(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this fixture supplies the manager methods used by create, switch and close.
-      browserManager as never
-    )
+    const backend = new OffscreenBrowserBackend(createManager())
     const privateUrl = 'https://kagi.com/search?token=offscreen-secret&q=one'
     await backend.createTab({ browserPageId: 'private-page', url: privateUrl, worktreeId: 'wt' })
 
@@ -172,5 +189,67 @@ describe('OffscreenBrowserBackend lifecycle', () => {
     await vi.waitFor(() => expect(mocks.loadedUrls).toEqual(['https://kagi.com/search?q=one']))
     await backend.destroyAll()
     warn.mockRestore()
+  })
+
+  it('refuses an unsaved offscreen page before destroying its usable guest', async () => {
+    const backend = new OffscreenBrowserBackend(createManager(), { isPageSaved: () => false })
+    await backend.createTab({
+      browserPageId: 'draft',
+      url: 'https://example.com/draft',
+      worktreeId: 'wt'
+    })
+    await expect(backend.suspendForProfileSwitch()).rejects.toThrow(
+      'orca_browser_profile_switch_protected_state'
+    )
+    expect(backend.ownsTab('draft')).toBe(true)
+    expect(mocks.windows[0].webContents.getURL()).toBe('https://example.com/draft')
+    await backend.destroyAll()
+  })
+
+  it('preserves saved A history across rollback without giving it to a same-id B page', async () => {
+    const manager = createManager()
+    const backend = new OffscreenBrowserBackend(manager, { isPageSaved: () => true })
+    const create = (url: string) =>
+      backend.createTab({ browserPageId: 'same-page', url, worktreeId: 'wt' })
+    publishBrowserProfileAdmission('history-A')
+    await create('https://a.example.com/form')
+    await backend.suspendForProfileSwitch()
+    expect(manager.unregisterGuest).toHaveBeenCalledWith('same-page', 'guest-destroyed')
+    publishBrowserProfileAdmission('history-B')
+    await create('https://b.example.com/')
+    expect(mocks.windows[1].webContents.navigationHistory.restore).not.toHaveBeenCalled()
+    expect(mocks.windows[1].webContents.getURL()).toBe('https://b.example.com/')
+    await backend.suspendForProfileSwitch()
+    publishBrowserProfileAdmission('history-A')
+    await create('https://a.example.com/fallback')
+    expect(mocks.windows[2].webContents.getURL()).toBe('https://a.example.com/form')
+    await backend.destroyAll()
+  })
+
+  it('never certifies a failed owner retirement merely because its native guest is gone', async () => {
+    const backend = new OffscreenBrowserBackend(createManager(), {
+      isPageSaved: () => true,
+      getAgentBrowserBridge: () => ({
+        onPageClosed: async () => {
+          throw new Error('agent cleanup unconfirmed')
+        },
+        onProcessSwap: async () => {},
+        isRoutedPage: () => false,
+        holdsPageNetworkState: () => false
+      })
+    })
+    await backend.createTab({
+      browserPageId: 'held',
+      url: 'https://example.com/',
+      worktreeId: 'wt'
+    })
+    await expect(backend.suspendForProfileSwitch()).rejects.toThrow(
+      'Offscreen browser profile drain failed'
+    )
+    expect(backend.ownsTab('held')).toBe(false)
+    await expect(backend.suspendForProfileSwitch()).rejects.toThrow(
+      'Offscreen browser profile drain failed'
+    )
+    await backend.destroyAll()
   })
 })

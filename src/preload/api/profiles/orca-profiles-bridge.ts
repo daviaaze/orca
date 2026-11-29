@@ -3,6 +3,7 @@ import type { PreloadApi } from '../../api-types'
 import {
   ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL,
   ORCA_PROFILE_SIGN_IN_PROGRESS_CHANGED_CHANNEL,
+  ORCA_PROFILE_SWITCHED_CHANNEL,
   type OrcaCloudSignInProgress,
   type OrcaProfileListResult,
   type SwitchOrcaProfileResult,
@@ -29,13 +30,13 @@ export const orcaProfilesApi = {
   },
   createLocal: (args) => ipcRenderer.invoke('orcaProfiles:createLocal', args),
   createCloudLinked: (args) => ipcRenderer.invoke('orcaProfiles:createCloudLinked', args),
-  switchProfile: (args) =>
-    prepareAndInvokeAppRestart(
-      window,
-      (): Promise<SwitchOrcaProfileResult> => ipcRenderer.invoke('orcaProfiles:switch', args),
-      awaitBeforeUnloadCheckpoint,
-      (result) => result.status === 'relaunching'
-    ),
+  switchProfile: (args): Promise<SwitchOrcaProfileResult> =>
+    ipcRenderer.invoke('orcaProfiles:switch', args),
+  onProfileSwitched: (callback: (warning?: boolean) => void): (() => void) => {
+    const listener = (_event: unknown, warning: unknown): void => callback(warning === true)
+    ipcRenderer.on(ORCA_PROFILE_SWITCHED_CHANNEL, listener)
+    return () => ipcRenderer.removeListener(ORCA_PROFILE_SWITCHED_CHANNEL, listener)
+  },
   transferProject: async (args) => {
     const invoke = (): Promise<TransferOrcaProfileProjectResult> =>
       ipcRenderer.invoke('orcaProfiles:transferProject', args)

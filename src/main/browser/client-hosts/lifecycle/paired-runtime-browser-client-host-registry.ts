@@ -27,6 +27,8 @@ type EnvironmentHostRecord<Start> = {
   composition: RegisteredBrowserClientHost<Start>
   authority: Promise<BrowserClientHostLeaseAuthority>
   cleanupPending: boolean
+  input: Start | null
+  lease: BrowserClientHostLeaseAuthority | null
 }
 
 export class PairedRuntimeBrowserClientHostRegistry<
@@ -34,6 +36,7 @@ export class PairedRuntimeBrowserClientHostRegistry<
 > {
   private readonly hosts = new Map<string, EnvironmentHostRecord<Start>>()
   private readonly operations = new Map<string, Promise<void>>()
+  private readonly uncertainCreations = new Set<string>()
   private closePromise: Promise<void> | null = null
   private closed = false
 
@@ -47,6 +50,9 @@ export class PairedRuntimeBrowserClientHostRegistry<
       if (this.closed) {
         throw new Error('paired_runtime_browser_client_host_registry_closed')
       }
+      if (this.uncertainCreations.has(input.environmentId)) {
+        throw new Error('paired_runtime_browser_client_host_cleanup_unconfirmed')
+      }
       const existing = this.hosts.get(input.environmentId)
       if (existing?.cleanupPending) {
         throw new Error('paired_runtime_browser_client_host_cleanup_pending')
@@ -59,9 +65,15 @@ export class PairedRuntimeBrowserClientHostRegistry<
       }
       if (existing?.pairingRevision === input.pairingRevision) {
         existing.authorityRuntimeId = input.authorityRuntimeId
-        existing.authority = existing.composition.replaceAuthority(input)
+        existing.lease = null
+        existing.authority = Promise.resolve().then(() =>
+          existing.composition.replaceAuthority(input)
+        )
         try {
-          return await existing.authority
+          const lease = await existing.authority
+          existing.input = input
+          existing.lease = lease
+          return lease
         } catch (error) {
           await this.cleanupFailedStart(input.environmentId, existing, error)
           throw error
@@ -83,23 +95,39 @@ export class PairedRuntimeBrowserClientHostRegistry<
         }
         this.hosts.delete(input.environmentId)
       }
+      this.uncertainCreations.add(input.environmentId)
       const composition = this.options.createComposition(input)
-      const authority = composition.start()
-      const record = {
+      this.uncertainCreations.delete(input.environmentId)
+      const authority = Promise.resolve().then(() => composition.start())
+      const record: EnvironmentHostRecord<Start> = {
         pairingRevision: input.pairingRevision,
         authorityRuntimeId: input.authorityRuntimeId,
         composition,
         authority,
-        cleanupPending: false
+        cleanupPending: false,
+        input: null,
+        lease: null
       }
       this.hosts.set(input.environmentId, record)
       try {
-        return await authority
+        const lease = await authority
+        record.input = input
+        record.lease = lease
+        return lease
       } catch (error) {
         await this.cleanupFailedStart(input.environmentId, record, error)
         throw error
       }
     })
+  }
+
+  ownsAuthority(environmentId: string, lease: BrowserClientHostLeaseAuthority): boolean {
+    const record = this.hosts.get(environmentId)
+    return record !== undefined && !record.cleanupPending && record.lease === lease
+  }
+
+  isEnvironmentRetired(environmentId: string): boolean {
+    return !this.hosts.has(environmentId) && !this.uncertainCreations.has(environmentId)
   }
 
   hostsPage(environmentId: string, browserPageId: string): boolean {
@@ -148,8 +176,51 @@ export class PairedRuntimeBrowserClientHostRegistry<
         }
       })
     } finally {
-      await Promise.all(pendingCleanup.map((cleanup) => cleanup.catch(() => undefined)))
+      await Promise.all(pendingCleanup)
     }
+  }
+
+  /** Reusable teardown, unlike process shutdown; deferred handlers and executors must finish. */
+  async suspendAll(): Promise<Start[]> {
+    const environmentIds = new Set([
+      ...this.hosts.keys(),
+      ...this.operations.keys(),
+      ...this.uncertainCreations
+    ])
+    const results = await Promise.allSettled(
+      [...environmentIds].map((environmentId) =>
+        this.enqueue(environmentId, async () => {
+          if (this.uncertainCreations.has(environmentId)) {
+            throw new Error('paired_runtime_browser_client_host_cleanup_unconfirmed')
+          }
+          const record = this.hosts.get(environmentId)
+          if (!record) {
+            return null
+          }
+          const input = record.cleanupPending ? null : record.input
+          try {
+            await this.closeEnvironmentRecord(environmentId)
+          } catch (error) {
+            // A transport error alone is not retirement proof; native cleanup below must confirm it.
+            console.warn('[browser-client-host] Close failed; joining native cleanup:', error)
+          }
+          await record.composition.whenClosed()
+          if (this.hosts.get(environmentId) === record) {
+            this.hosts.delete(environmentId)
+          }
+          return input
+        })
+      )
+    )
+    const failures = results.flatMap((result) =>
+      result.status === 'rejected' ? [result.reason] : []
+    )
+    if (failures.length) {
+      throw new AggregateError(failures, 'Browser client host profile drain failed')
+    }
+    return results.flatMap((result) =>
+      result.status === 'fulfilled' && result.value ? [result.value] : []
+    )
   }
 
   private async closeEnvironmentRecord(environmentId: string, error?: Error): Promise<boolean> {
@@ -230,17 +301,17 @@ export class PairedRuntimeBrowserClientHostRegistry<
       return
     }
     record.cleanupPending = true
-    // A failed cleanup has nothing left to wait for; keeping the tombstone would refuse new hosts until restart.
-    void record.composition
-      .whenClosed()
-      .catch(() => undefined)
-      .then(() =>
+    void record.composition.whenClosed().then(
+      () =>
         this.enqueue(environmentId, async () => {
           if (this.hosts.get(environmentId) === record) {
             this.hosts.delete(environmentId)
           }
-        })
-      )
+        }),
+      () => {
+        // A rejected cleanup cannot prove that an old authority has released its resources.
+      }
+    )
   }
 }
 

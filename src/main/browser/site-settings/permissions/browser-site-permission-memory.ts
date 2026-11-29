@@ -3,10 +3,7 @@ import type {
   BrowserSitePermissionDecision,
   BrowserSitePermissionKey
 } from '../../../../shared/browser/site-settings/browser-site-permission'
-import {
-  getBrowserSitePermissionDecision,
-  setBrowserSitePermissionDecisions
-} from './browser-site-permission-store'
+import { captureBrowserSitePermissionMemory } from './browser-site-permission-store'
 
 export type BrowserSitePermissionMemory = {
   get(
@@ -21,11 +18,7 @@ export type BrowserSitePermissionMemory = {
 }
 
 export function savedBrowserSitePermissions(profileId: string): BrowserSitePermissionMemory {
-  return {
-    get: (origin, permission) => getBrowserSitePermissionDecision(profileId, origin, permission),
-    set: (origin, permissions, decision) =>
-      setBrowserSitePermissionDecisions(profileId, origin, permissions, decision)
-  }
+  return captureBrowserSitePermissionMemory(profileId)
 }
 
 const sessionMemories = new Map<string, BrowserSitePermissionMemory>()

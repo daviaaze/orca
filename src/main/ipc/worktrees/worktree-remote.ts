@@ -1,7 +1,7 @@
 import { readableWslDistroHoldText } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { canCheckoutExistingLocalBranch } from '../../runtime/workspaces/creation/runtime-worktree-create-git'
+import { waitForWorktreeTerminalProvisioning } from '../../runtime/workspaces/startup/runtime-worktree-provisioning-deadline'
 /* eslint-disable max-lines */
-
 import { worktreeCreateGit } from '../../git/worktrees/creation/worktree-create-git-executor'
 import { getStoredRepoExecutionHostId } from '../../workspaces/execution-host/repo-execution-host'
 import type { BrowserWindow } from 'electron'
@@ -1887,25 +1887,25 @@ async function performLocalWorktreeCreate(
       automationCreate: Boolean(args.automationProvenance)
     })
   )
-
   // Automation terminals are host-provisioned, so return none for renderer launch.
   const provisionedByHost = Boolean(args.automationProvenance)
   if (provisionedByHost && (setup || defaultTabs?.tabs.length)) {
-    void runtime.provisionManagedWorktreeTerminals(
-      {
-        worktreeSelector: `id:${worktree.id}`,
-        worktreeId: worktree.id,
-        worktreePath: worktree.path,
-        ...(setup ? { setup } : {}),
-        ...(defaultTabs ? { defaultTabs } : {}),
-        hasStartupTerminal: false,
-        setupCommandPlatform: getSetupRunnerCommandPlatformForLaunch(setup, 'posix'),
-        surfaceOwner: false
-      },
-      worktree
+    await waitForWorktreeTerminalProvisioning(
+      runtime.provisionManagedWorktreeTerminals(
+        {
+          worktreeSelector: `id:${worktree.id}`,
+          worktreeId: worktree.id,
+          worktreePath: worktree.path,
+          ...(setup ? { setup } : {}),
+          ...(defaultTabs ? { defaultTabs } : {}),
+          hasStartupTerminal: false,
+          setupCommandPlatform: getSetupRunnerCommandPlatformForLaunch(setup, 'posix'),
+          surfaceOwner: false
+        },
+        worktree
+      )
     )
   }
-
   notifyLineageRepos(
     (repoId) => notifyWorktreesChanged(mainWindow, repoId),
     repo.id,

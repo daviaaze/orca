@@ -22,6 +22,25 @@ import {
   type ProfileProjectMoveIntentV1
 } from './profile-project-move-record'
 
+const retiringProfileStores = new Map<string, Promise<void>>()
+
+export function trackRetiringProfileStore(
+  profileId: string,
+  retirement: Promise<void>
+): Promise<void> {
+  const tracked = retirement.then(() => {
+    if (retiringProfileStores.get(profileId) === tracked) {
+      retiringProfileStores.delete(profileId)
+    }
+  })
+  retiringProfileStores.set(profileId, tracked)
+  return tracked
+}
+
+export function getProfileStoreRetirement(profileId: string): Promise<void> | undefined {
+  return retiringProfileStores.get(profileId)
+}
+
 export function persistProfileProjectMoveIntent(
   userDataPath: string,
   intent: ProfileProjectMoveIntent
@@ -44,7 +63,8 @@ export function removeProfileProjectMoveIntent(userDataPath: string, intentId: s
 
 export function recoverPendingProfileProjectMoves(
   userDataPath: string,
-  profileId?: string
+  profileId?: string,
+  options?: { liveProfileIds?: ReadonlySet<string> }
 ): number {
   const intents = readPendingProfileProjectMoveIntents(userDataPath).filter(
     (intent) =>
@@ -52,30 +72,10 @@ export function recoverPendingProfileProjectMoves(
       intent.sourceProfileId === profileId ||
       intent.targetProfileId === profileId
   )
-  for (const intent of intents) {
-    recoverProfileProjectMoveIntent(userDataPath, intent)
-  }
-  return intents.length
-}
-
-function recoverProfileProjectMoveIntent(
-  userDataPath: string,
-  intent: ProfileProjectMoveIntent
-): void {
-  const { sourceBefore, targetBefore, sourceAfter, targetAfter } =
-    intent.version === 2
-      ? readProfileProjectDomainMoveState(userDataPath, intent)
-      : readLegacyMoveState(userDataPath, intent)
-
-  if (sourceAfter && targetAfter) {
-    removeProfileProjectMoveIntent(userDataPath, intent.id)
-    return
-  }
-  if (sourceBefore && targetBefore) {
-    removeProfileProjectMoveIntent(userDataPath, intent.id)
-    return
-  }
-  if (sourceBefore && targetAfter) {
+  const replays = intents.filter((intent) =>
+    profileProjectMoveNeedsReplay(userDataPath, intent, options?.liveProfileIds)
+  )
+  for (const intent of replays) {
     if (intent.version === 2) {
       writeProfileProjectDomainChanges(intent.sourceProfileId, userDataPath, intent.source)
     } else {
@@ -83,8 +83,34 @@ function recoverProfileProjectMoveIntent(
         expectedRevision: intent.expectedSourceRevision
       })
     }
+  }
+  for (const intent of intents) {
     removeProfileProjectMoveIntent(userDataPath, intent.id)
-    return
+  }
+  return intents.length
+}
+
+function profileProjectMoveNeedsReplay(
+  userDataPath: string,
+  intent: ProfileProjectMoveIntent,
+  liveProfileIds?: ReadonlySet<string>
+): boolean {
+  const { sourceBefore, targetBefore, sourceAfter, targetAfter } =
+    intent.version === 2
+      ? readProfileProjectDomainMoveState(userDataPath, intent)
+      : readLegacyMoveState(userDataPath, intent)
+
+  if ((sourceAfter && targetAfter) || (sourceBefore && targetBefore)) {
+    return false
+  }
+  if (sourceBefore && targetAfter) {
+    if (
+      liveProfileIds?.has(intent.sourceProfileId) ||
+      retiringProfileStores.has(intent.sourceProfileId)
+    ) {
+      throw new Error('profile_move_recovery_requires_source_maintenance')
+    }
+    return true
   }
   if (sourceBefore && !targetAfter && !targetBefore) {
     throw new Error(`Profile move ${intent.id} has an unrecognized target state`)
