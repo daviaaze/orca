@@ -49,6 +49,7 @@ import { isAgentStatusHooksEnabled } from '../../shared/agent-hook-listener/conf
 import { reportProfileStateWriteFailure } from './profile-startup/profile-state-write-failure'
 import { reportProfileStateSaveDelay } from './profile-startup/profile-state-save-delay'
 import { loadWslMappedDriveStartup } from '../wsl/filesystem/wsl-mapped-drive-startup'
+import { makeSwappableStore } from '../persistence/loading-store/store-swap'
 
 export async function initializeReadyFoundation(): Promise<void> {
   logStartupMilestone('app-ready')
@@ -181,8 +182,8 @@ export async function initializeReadyFoundation(): Promise<void> {
     runtime: 'desktop',
     migrated: profileState.migrated
   }
-  const store = profileState.store
-  state.store = store
+  state.store = makeSwappableStore(profileState.store)
+  const store = state.store!
   const nativeSettings = createStoreNativeSettingsProjection(store)
   state.nativeSettings = nativeSettings
   // Before any scan reads a project's drive: only a known WSL-mapped letter can be gated.

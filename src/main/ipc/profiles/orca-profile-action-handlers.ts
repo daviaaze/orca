@@ -2,6 +2,7 @@ import { ipcMain, type WebContents } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import { relaunchApp, type AppRelaunchReason } from '../../startup/quit/app-relaunch'
 import { quitProcess } from '../../startup/quit/process-quit-request'
+import { swapActiveProfile } from '../../startup/profile-startup/swap-active-profile'
 import type {
   CreateLocalOrcaProfileArgs,
   CreateLocalOrcaProfileResult,
@@ -29,10 +30,7 @@ import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-path
 import { transferOrcaProfileProject } from '../../orca-profiles/project-transfer/profile-project-transfer'
 import { transferActiveProfileProject } from '../../orca-profiles/project-transfer/profile-active-transfer'
 import { findOrcaProfileProjectsByPath } from '../../orca-profiles/catalog/profile-project-presence'
-import {
-  flushActiveProfileBeforeFileMutation,
-  flushActiveProfileBeforeRelaunch
-} from '../../orca-profiles/storage/profile-persistence-deadline'
+import { flushActiveProfileBeforeFileMutation } from '../../orca-profiles/storage/profile-persistence-deadline'
 import { normalizeExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { OrcaAccountService } from '../../orca-profiles/orca-account-service'
 import {
@@ -169,15 +167,10 @@ export function registerOrcaProfileActionHandlers(
           throw new Error('local_profile_disabled_by_managed_policy')
         }
       }
-
-      // Flush the source profile before switching the startup index; keep its writer alive through relaunch cleanup.
-      await flushActiveProfileBeforeRelaunch(store)
-      setActiveOrcaProfile(profileId)
-      await runBeforeProfileRelaunch(options)
-
-      scheduleProfileRelaunch('profile-switch', event.sender)
-
-      return { status: 'relaunching' }
+      await swapActiveProfile(profileId, event.sender, {
+        onBeforeSwap: options.onBeforeRelaunch
+      })
+      return { status: 'switched' }
     }
   )
 
