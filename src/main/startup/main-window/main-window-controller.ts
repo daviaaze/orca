@@ -45,6 +45,8 @@ import {
 import { requireMainWindowServices } from './main-window-service-readiness'
 import { recordRendererLaunchFailureProbe } from '../../window/renderer-recovery/renderer-launch-failure-probe'
 import { trackBrowserExtensionMainWindow } from '../../browser/extensions/tabs-and-windows/browser-extension-window-model'
+import { syncProfileDesktopEntries } from '../../window/desktop-integration/profile-desktop-entries'
+import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 
 import { isResourceWindowVisible } from '../../window/visibility/resource-view-admission'
 import {
@@ -184,6 +186,14 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   window.once('ready-to-show', () => {
     logStartupMilestone('ready-to-show')
     setImmediate(createTray)
+    if (!state.isServeMode) {
+      setImmediate(() => {
+        logStartupMilestone('profile-desktop-entries-sync-start')
+        void syncProfileDesktopEntries(getProfileUserDataPath()).then(() =>
+          logStartupMilestone('profile-desktop-entries-sync-done')
+        )
+      })
+    }
   })
   window.once('show', () => {
     logStartupMilestone('window-shown')
