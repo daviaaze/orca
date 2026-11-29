@@ -31563,7 +31563,11 @@
     "account": "Account",
     "signIn": "Sign in",
     "activity": "Activity",
-    "activityNew": "New activity"
+    "activityNew": "New activity",
+    "profiles": {
+      "new": "New profile",
+      "switching": "Switching…"
+    }
   },
   "chats": {
     "delete": {

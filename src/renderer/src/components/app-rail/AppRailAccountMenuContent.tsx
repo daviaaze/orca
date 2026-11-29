@@ -1,12 +1,14 @@
-import React from 'react'
-import { Loader2, LogIn, LogOut, Settings } from 'lucide-react'
+import React, { useState } from 'react'
+import { Loader2, LogIn, LogOut, Plus, Settings } from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import { cn } from '@/lib/class-names'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import {
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuShortcut
 } from '@/components/ui/dropdown-menu'
@@ -46,6 +48,7 @@ export function AppRailAccountMenuContent({
   const reconnect = useAppStore((s) => s.orcaProfileAuthStatus?.state === 'reconnect-required')
   const signingIn = useAppStore((s) => Boolean(s.orcaProfileSignInProgress))
   const settingsShortcut = useOptionalShortcutLabel('app.settings')
+  const multiProfileUi = useAppStore((s) => s.orcaProfilesMultiProfileUi)
 
   return (
     <DropdownMenuContent
@@ -107,6 +110,7 @@ export function AppRailAccountMenuContent({
         </DropdownMenuItem>
       ) : null}
       {account || canSignIn ? <DropdownMenuSeparator /> : null}
+      {multiProfileUi ? <ProfileSwitcherMenuItems t={t} /> : null}
       {milestones ? <MilestonesMenuItem milestones={milestones} progress="badge" /> : null}
       <DropdownMenuItem
         onSelect={onOpenSettings}
@@ -128,5 +132,67 @@ export function AppRailAccountMenuContent({
         </>
       ) : null}
     </DropdownMenuContent>
+  )
+}
+
+function ProfileSwitcherMenuItems({ t }: { t: Translate }): React.JSX.Element {
+  const profiles = useAppStore((s) => s.orcaProfiles)
+  const activeProfileId = useAppStore((s) => s.activeOrcaProfileId)
+  const switching = useAppStore((s) => s.orcaProfileSwitching)
+  const [creating, setCreating] = useState(false)
+  const [switchingToId, setSwitchingToId] = useState<string | null>(null)
+
+  const handleSwitch = (profileId: string): void => {
+    if (profileId === activeProfileId || switching) {
+      return
+    }
+    setSwitchingToId(profileId)
+    void useAppStore
+      .getState()
+      .switchOrcaProfile(profileId)
+      .finally(() => setSwitchingToId(null))
+  }
+
+  const handleCreate = (): void => {
+    if (creating || switching) {
+      return
+    }
+    setCreating(true)
+    void (async () => {
+      const created = await useAppStore.getState().createLocalOrcaProfile()
+      setCreating(false)
+      if (created && created.id !== activeProfileId) {
+        handleSwitch(created.id)
+      }
+    })()
+  }
+
+  return (
+    <>
+      <DropdownMenuRadioGroup value={activeProfileId ?? undefined} onValueChange={handleSwitch}>
+        {profiles.map((profile) => (
+          <DropdownMenuRadioItem key={profile.id} value={profile.id} disabled={switching}>
+            <span
+              aria-hidden
+              className="flex size-3.5 shrink-0 items-center justify-center rounded-full bg-foreground/15 text-[9px] font-semibold text-foreground"
+            >
+              {profile.avatar.initials}
+            </span>
+            <span className="truncate">{profile.name}</span>
+            {switchingToId === profile.id ? (
+              <Loader2
+                className="ml-auto size-3.5 shrink-0 animate-spin"
+                aria-label={t('appRail.profiles.switching', 'Switching…')}
+              />
+            ) : null}
+          </DropdownMenuRadioItem>
+        ))}
+      </DropdownMenuRadioGroup>
+      <DropdownMenuItem disabled={creating || switching} onSelect={handleCreate}>
+        {creating ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}
+        {t('appRail.profiles.new', 'New profile')}
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
+    </>
   )
 }
