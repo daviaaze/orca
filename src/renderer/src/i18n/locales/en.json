@@ -31786,7 +31786,8 @@
     "activity": "Activity",
     "activityNew": "New activity",
     "profiles": {
-      "new": "New profile"
+      "new": "New profile",
+      "switching": "Switching…"
     }
   },
   "chats": {
