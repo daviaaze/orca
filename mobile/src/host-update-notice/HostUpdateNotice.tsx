@@ -1,5 +1,6 @@
 import { useCallback, useContext, useEffect } from 'react'
-import { AccessibilityInfo } from 'react-native'
+import { AccessibilityInfo, Platform } from 'react-native'
+import { InsideBottomDrawerContext } from '../components/bottom-drawer/bottom-drawer-modal-host-scope'
 import { TransientToast } from '../components/feedback/TransientToast'
 import { useGlobalSearchParams } from 'expo-router'
 import { useRouteHandoff } from '../navigation/route-handoff'
@@ -39,6 +40,7 @@ export function useHostUpdateNoticeTarget(
   // In a host-served page Edit computer is native, so the page hands the route to the shell.
   const router = useRouteHandoff()
   const server = useContext(WorkspaceServerContext)
+  const inNativeSheet = useContext(InsideBottomDrawerContext) && Platform.OS !== 'web'
   const gates = useOptionalHostProtocolGates()
   // A caller that already shows the computer's name passes it, so no catalog read repeats it.
   const profileName = useHostDisplay(useHostProfile(options.hostName ? '' : hostId)).title
@@ -72,6 +74,10 @@ export function useHostUpdateNoticeTarget(
         : null
     }
   }
+  // A native sheet would stay over Edit computer and closing it loses its draft, so it only names the computer.
+  if (inNativeSheet) {
+    return { name: computerName, action: null }
+  }
   return {
     name: computerName,
     action: {
@@ -96,14 +102,19 @@ export function HostUpdateNotice(props: {
   hostName?: string
   /** A screen's own way to look again once the computer is updated, e.g. Check again. */
   recheck?: { label: string; onPress: () => void } | null
+  /** A server the computer reaches and updates, outside a server workspace: named, with no phone action. */
+  serverName?: string
   bottomInset?: number
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
-  const target = useHostUpdateNoticeTarget(props.hostId, {
+  // A named server needs no profile read, so its name stands in for the computer's.
+  const knownName = props.serverName ?? props.hostName
+  const routeTarget = useHostUpdateNoticeTarget(props.hostId, {
     ...(props.computer ? { computer: true } : {}),
-    ...(props.hostName ? { hostName: props.hostName } : {})
+    ...(knownName ? { hostName: knownName } : {})
   })
+  const target = props.serverName ? { name: props.serverName, action: null } : routeTarget
   const title = t('host.updateNotice.title', 'Update Orca on {{host}}', { host: target.name })
   if (props.variant === 'row') {
     return (
@@ -138,7 +149,7 @@ export function useHostUpdateToast(
   action: HostUpdateNoticeTarget['action']
 } {
   const t = useMobileTranslation()
-  const target = useHostUpdateNoticeTarget(hostId)
+  const target = useHostUpdateNoticeTarget(hostId, serverName ? { hostName: serverName } : {})
   return {
     message: t('host.updateNotice.toast', 'Needs a newer Orca on {{host}}', {
       host: serverName ?? target.name
