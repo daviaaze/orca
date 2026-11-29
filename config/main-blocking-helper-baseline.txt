@@ -550,7 +550,7 @@
 2 src/main/host/deferred-secret-protection-report.ts
 1 src/main/host/electron-speech-services.ts
 1 src/main/host/secret-protection-report.ts
-11 src/main/index.ts
+12 src/main/index.ts # explicit second-instance profile launches use the existing serialized switch; not a per-focus path
 2 src/main/ipc/accounts/codex-accounts.ts
 1 src/main/ipc/accounts/codex-config-sync.ts
 1 src/main/ipc/accounts/cursor-accounts.ts
@@ -1344,7 +1344,7 @@
 1 src/main/startup/main-process-ipc-bootstrap.ts
 2 src/main/startup/main-process-observers.ts
 1 src/main/startup/main-process-preflight-failure.ts
-23 src/main/startup/main-process-preflight.ts
+24 src/main/startup/main-process-preflight.ts # cold explicit profile selection/recovery runs once under the store lock before Store opens
 13 src/main/startup/main-process-ready-foundation.ts
 2 src/main/startup/main-process-ready-runtime.ts
 4 src/main/startup/main-process-ready.ts
@@ -1357,6 +1357,7 @@
 1 src/main/startup/plugin-startup/main-process-plugin-rpc.ts
 3 src/main/startup/plugin-startup/main-process-plugins.ts
 2 src/main/startup/profile-startup/desktop-profile-instance-lock.ts
+3 src/main/startup/profile-startup/profile-launch-override.ts # cold explicit profile validation/recovery and active selection only; launcher reconciliation is async after window readiness
 5 src/main/startup/profile-startup/profile-state-recovery-preflight.ts
 2 src/main/startup/profile-startup/single-instance-lock.ts
 4 src/main/startup/profile-startup/swap-active-profile.ts # one-shot, user-triggered profile switch: recover interrupted transfers before the destination store opens
