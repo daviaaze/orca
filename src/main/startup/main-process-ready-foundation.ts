@@ -182,8 +182,8 @@ export async function initializeReadyFoundation(): Promise<void> {
     runtime: 'desktop',
     migrated: profileState.migrated
   }
-  state.store = makeSwappableStore(profileState.store)
-  const store = state.store!
+  const store = makeSwappableStore(profileState.store)
+  state.store = store
   const nativeSettings = createStoreNativeSettingsProjection(store)
   state.nativeSettings = nativeSettings
   // Before any scan reads a project's drive: only a known WSL-mapped letter can be gated.

@@ -33864,7 +33864,8 @@
     "keepOpen": "Keep rail open",
     "hide": "Hide rail",
     "profiles": {
-      "new": "New profile"
+      "new": "New profile",
+      "switching": "Switching…"
     }
   },
   "chats": {
