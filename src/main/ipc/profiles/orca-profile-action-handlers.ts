@@ -167,9 +167,10 @@ export function registerOrcaProfileActionHandlers(
           throw new Error('local_profile_disabled_by_managed_policy')
         }
       }
-      await swapActiveProfile(profileId, event.sender, {
-        onBeforeSwap: options.onBeforeRelaunch
-      })
+      // Unlike relaunch, the process stays alive after this: do not pass
+      // onBeforeRelaunch (it sets isQuitting and fences cloud services for a
+      // real shutdown). swapActiveProfile already flushes the outgoing store.
+      await swapActiveProfile(profileId, event.sender)
       return { status: 'switched' }
     }
   )
