@@ -30,6 +30,8 @@ export const orcaProfilesApi = {
   },
   createLocal: (args) => ipcRenderer.invoke('orcaProfiles:createLocal', args),
   createCloudLinked: (args) => ipcRenderer.invoke('orcaProfiles:createCloudLinked', args),
+  renameProfile: (args) => ipcRenderer.invoke('orcaProfiles:rename', args),
+  deleteProfile: (args) => ipcRenderer.invoke('orcaProfiles:delete', args),
   switchProfile: (args): Promise<SwitchOrcaProfileResult> =>
     ipcRenderer.invoke('orcaProfiles:switch', args),
   onProfileSwitched: (callback: (warning?: boolean) => void): (() => void) => {
