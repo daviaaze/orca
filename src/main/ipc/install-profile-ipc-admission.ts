@@ -5,8 +5,12 @@ import { runProfileOperation } from '../persistence/loading-store/profile-operat
 export function installProfileIpcAdmission(): void {
   const register = ipcMain.handle.bind(ipcMain)
   ipcMain.handle = (channel, listener) => {
-    // These two operations already serialize against cutover, including time spent queued for it.
-    if (channel === 'orcaProfiles:switch' || channel === 'orcaProfiles:transferProject') {
+    // Exclusive operations own admission even while queued; tracking them would make cutover await itself.
+    if (
+      channel === 'orcaProfiles:switch' ||
+      channel === 'orcaProfiles:transferProject' ||
+      channel === 'orcaProfiles:delete'
+    ) {
       register(channel, listener)
       return
     }

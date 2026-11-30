@@ -602,6 +602,7 @@
 1 src/main/ipc/preflight/preflight-wsl-agent-detection.ts
 1 src/main/ipc/preflight/preflight-wsl-command.ts
 11 src/main/ipc/profiles/orca-profile-action-handlers.ts # action charges moved from orca-profiles.ts; the module imports on first invoke, so the sync fs helpers never run at boot
+2 src/main/ipc/profiles/orca-profile-edit-handlers.ts # one user-triggered rename or delete of a profile; the module imports on first invoke
 5 src/main/ipc/profiles/orca-profile-org-members-handlers.ts
 2 src/main/ipc/profiles/orca-profiles.ts # eager list handler reads the profile index once; the action-handler name is only the lazy loader binding
 2 src/main/ipc/pty/delivery/producer-sync.ts
@@ -824,7 +825,9 @@
 6 src/main/orca-profiles/cloud-session/profile-cloud-session-store.ts
 10 src/main/orca-profiles/orca-account-service.ts # +1 openConsole, +2 accountDeletionPreview/Start: click-time actions read the profile index once
 1 src/main/orca-profiles/profile-account-user-id.ts
-21 src/main/orca-profiles/profile-index-store.ts # writeRollingFileBackup replaces copyFileSync (main-sync-fs 12 -> 11)
+15 src/main/orca-profiles/profile-deletion.ts # fork-only one user-confirmed profile delete: durable intent journal before index mutation and identity-checked cleanup
+24 src/main/orca-profiles/profile-index-store.ts # fork-only journal validation when no lock-owned deletion snapshot exists; startup primes that snapshot asynchronously
+2 src/main/orca-profiles/profile-rename.ts # one user-triggered rename rewriting the profile index, as createLocal does
 1 src/main/orca-profiles/profile-storage-paths.ts
 6 src/main/orca-profiles/project-transfer/profile-active-transfer.ts
 2 src/main/orca-profiles/project-transfer/profile-project-domain-move-intent.ts
@@ -835,7 +838,14 @@
 2 src/main/orca-profiles/project-transfer/profile-project-transfer-migration.ts
 13 src/main/orca-profiles/project-transfer/profile-project-transfer.ts
 2 src/main/orca-profiles/storage/new-profile-state.ts
+4 src/main/orca-profiles/storage/profile-browser-storage-directories.ts # fork-only one user-confirmed profile delete: discover and validate exact browser partition ownership
+1 src/main/orca-profiles/storage/profile-deletion-index-state.ts # fork-only pending-intent recovery after asynchronous discovery; no synchronous scan when no journal exists
+10 src/main/orca-profiles/storage/profile-deletion-intent.ts # fork-only one user-confirmed delete or pending-intent recovery: durable journal publication and validated replay
+3 src/main/orca-profiles/storage/profile-deletion-paths.ts # fork-only one user-confirmed delete or pending-intent recovery: no-follow store-local identity checks
+25 src/main/orca-profiles/storage/profile-deletion-recovery.ts # fork-only pending-intent recovery or confirmed delete: preserve journal and fsync ordering until both indexes relinquish ownership
+1 src/main/orca-profiles/storage/profile-index-backup-recovery.ts # fork-only only when the primary profile index is unreadable: backup recovery validates retained profile directories
 3 src/main/orca-profiles/storage/profile-legacy-state-import.ts
+2 src/main/orca-profiles/storage/profile-tombstone-sweep.ts # fork-only synchronous replay only after discovery finds pending deletion intents; the journal-free legacy sweep uses fs/promises
 4 src/main/orcad/account-launch/orcad-account-services.ts
 4 src/main/orcad/account-launch/orcad-codex-account-homes.ts
 4 src/main/orcad/account-launch/orcad-host-account-launch-env-store.ts
@@ -1338,7 +1348,7 @@
 1 src/main/startup/plugin-startup/main-process-plugin-rpc.ts
 3 src/main/startup/plugin-startup/main-process-plugins.ts
 2 src/main/startup/profile-startup/desktop-profile-instance-lock.ts
-3 src/main/startup/profile-startup/profile-launch-override.ts # cold explicit profile validation/recovery and active selection only; launcher reconciliation is async after window readiness
+4 src/main/startup/profile-startup/profile-launch-override.ts # fork-only cold owner selection: deletion validation only after async discovery finds a pending intent; explicit requests recover before selection
 5 src/main/startup/profile-startup/profile-state-recovery-preflight.ts
 2 src/main/startup/profile-startup/single-instance-lock.ts
 4 src/main/startup/profile-startup/swap-active-profile.ts # one-shot, user-triggered profile switch: recover interrupted transfers before the destination store opens

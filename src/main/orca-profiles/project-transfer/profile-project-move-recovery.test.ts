@@ -19,6 +19,8 @@ import { readPendingProfileProjectMoveIntents } from './profile-project-move-rec
 import { readProfileStateWithRevision } from './profile-project-state-file'
 import { removeSourceRepo } from './profile-project-source-removal'
 import { transferOrcaProfileProject } from './profile-project-transfer'
+import { deleteOrcaProfile } from '../profile-deletion'
+import { readProfileDeletionIntents } from '../storage/profile-deletion-intent'
 
 vi.mock('electron', () => ({ safeStorage: { isEncryptionAvailable: () => false } }))
 
@@ -127,6 +129,24 @@ describe('profile move recovery source ownership', () => {
       expect(index.getOrcaProfileListState(directory).activeProfileId).toBe('local-default')
     }
   )
+
+  it('refuses deletion without changing either journal or index when a move source is live', async () => {
+    interruptMove('local-default', target)
+    const journals = readPendingProfileProjectMoveIntents(directory)
+    const profileIndex = index.loadOrCreateProfileIndex(directory)
+    const source = readProfileStateWithRevision('local-default', directory)
+    const destination = readProfileStateWithRevision(target, directory)
+
+    await expect(deleteOrcaProfile(target, { userDataPath: directory })).rejects.toThrow(
+      'profile_move_recovery_requires_source_maintenance'
+    )
+
+    expect(readPendingProfileProjectMoveIntents(directory)).toEqual(journals)
+    expect(readProfileDeletionIntents(directory)).toEqual([])
+    expect(index.loadOrCreateProfileIndex(directory)).toEqual(profileIndex)
+    expect(readProfileStateWithRevision('local-default', directory)).toEqual(source)
+    expect(readProfileStateWithRevision(target, directory)).toEqual(destination)
+  })
 
   it.each(['inactive move', 'active copy'] as const)(
     'refuses unfiltered live-source replay during another %s',
