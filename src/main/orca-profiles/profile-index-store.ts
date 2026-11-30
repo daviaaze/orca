@@ -27,6 +27,7 @@ import {
   hasOrcaProfileStateDatabase,
   getProfileUserDataPath
 } from './profile-storage-paths'
+import { recoverableBackupProfiles } from './storage/profile-index-backup-recovery'
 import { copyLegacyStateToProfile } from './storage/profile-legacy-state-import'
 import { supersedeCloudConnectAttempts } from './cloud-auth/profile-cloud-connect-attempts'
 import { observeActiveTeamProfile } from './cloud-auth/active-team-capabilities'
@@ -104,8 +105,19 @@ function readProfileIndexFile(indexPath: string): OrcaProfileIndex | null {
 }
 
 export function readProfileIndex(indexPath: string): OrcaProfileIndex | null {
+  const primary = readProfileIndexFile(indexPath)
+  if (primary) {
+    return primary
+  }
   // Recover from backup rather than orphan other profiles by resetting a corrupt index.
-  return readProfileIndexFile(indexPath) ?? readProfileIndexFile(`${indexPath}.bak`)
+  const backup = readProfileIndexFile(`${indexPath}.bak`)
+  return (
+    backup &&
+    normalizeProfileIndex({
+      activeProfileId: backup.activeProfileId,
+      profiles: recoverableBackupProfiles(backup.profiles, dirname(indexPath))
+    })
+  )
 }
 
 /** A live cutover needs the published owner, never startup recovery from a backup or a new index. */

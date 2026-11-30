@@ -842,8 +842,9 @@
 6 src/main/orca-profiles/cloud-session/profile-cloud-session-store.ts
 8 src/main/orca-profiles/orca-account-service.ts # +1 openConsole: click-time console link reads the profile index once
 1 src/main/orca-profiles/profile-account-user-id.ts
-6 src/main/orca-profiles/profile-deletion.ts # one user-confirmed profile delete: the index read and write createLocal does, plus the pending-move recovery a project transfer runs
-21 src/main/orca-profiles/profile-index-store.ts # writeRollingFileBackup replaces copyFileSync (main-sync-fs 12 -> 11)
+7 src/main/orca-profiles/profile-deletion.ts # one user-confirmed profile delete: the index read and write createLocal does, plus the pending-move recovery a project transfer runs, plus the index backup refresh after the delete
+22 src/main/orca-profiles/profile-index-store.ts # writeRollingFileBackup replaces copyFileSync (main-sync-fs 12 -> 11); backup-fallback recovery existence check
+1 src/main/orca-profiles/storage/profile-tombstone-sweep.ts # one startup sweep reads the index once to find crash-left delete tombstones
 2 src/main/orca-profiles/profile-rename.ts # one user-triggered rename rewriting the profile index, as createLocal does
 1 src/main/orca-profiles/profile-storage-paths.ts
 6 src/main/orca-profiles/project-transfer/profile-active-transfer.ts
