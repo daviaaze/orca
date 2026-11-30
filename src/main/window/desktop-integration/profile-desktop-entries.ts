@@ -1,13 +1,18 @@
+import { createHash } from 'node:crypto'
 import { mkdirSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { OrcaProfileSummary } from '../../../shared/orca-profiles/orca-profiles'
 
-const DESKTOP_ENTRY_PREFIX = 'orca-profile-'
 const BASE_DESKTOP_ENTRY_FILE_NAME = 'orca-ide.desktop'
 
-function desktopEntryFileName(profileId: string): string {
-  return `${DESKTOP_ENTRY_PREFIX}${encodeURIComponent(profileId)}.desktop`
+/**
+ * Several data dirs can share one launcher directory (a work store and a personal store, a dev profile),
+ * and every store names its first profile `local-default`. Entries are therefore keyed by the data dir
+ * they belong to, so two stores neither overwrite each other's files nor prune them.
+ */
+function storeEntryPrefix(userDataPath: string): string {
+  return `orca-profile-${createHash('sha1').update(userDataPath).digest('hex').slice(0, 8)}-`
 }
 
 /** Always double-quoted, as an Exec= argument must be when it can hold spaces; embedded quotes are escaped. */
@@ -77,7 +82,8 @@ function baseDesktopEntryContents(launcher: string): string {
  */
 function plannedDesktopEntries(
   profiles: readonly OrcaProfileSummary[],
-  userDataPath: string
+  userDataPath: string,
+  entryPrefix: string
 ): Map<string, string> {
   const appImagePath = process.env.APPIMAGE?.trim()
   const launcher = process.env.ORCA_DESKTOP_ENTRY_EXEC?.trim() || appImagePath || process.execPath
@@ -88,7 +94,7 @@ function plannedDesktopEntries(
   if (profiles.length > 1) {
     for (const profile of profiles) {
       planned.set(
-        desktopEntryFileName(profile.id),
+        `${entryPrefix}${encodeURIComponent(profile.id)}.desktop`,
         desktopEntryContents(profile, launcher, userDataPath)
       )
     }
@@ -118,14 +124,15 @@ export function syncProfileDesktopEntries(
       process.env.XDG_DATA_HOME?.trim() || join(homedir(), '.local', 'share'),
       'applications'
     )
-    const planned = plannedDesktopEntries(profiles, userDataPath)
+    const entryPrefix = storeEntryPrefix(userDataPath)
+    const planned = plannedDesktopEntries(profiles, userDataPath, entryPrefix)
     if (planned.size > 0) {
       mkdirSync(dir, { recursive: true })
       for (const [fileName, contents] of planned) {
         writeFileSync(join(dir, fileName), contents, { mode: 0o644 })
       }
     }
-    pruneStaleDesktopEntries(dir, new Set(planned.keys()))
+    pruneStaleDesktopEntries(dir, entryPrefix, new Set(planned.keys()))
   } catch (error) {
     console.warn(
       '[profile-desktop-entries] failed to sync desktop entries:',
@@ -134,8 +141,12 @@ export function syncProfileDesktopEntries(
   }
 }
 
-/** Drops entries this run no longer wants: a profile deleted, or the count dropped back to one. */
-function pruneStaleDesktopEntries(dir: string, keepFileNames: ReadonlySet<string>): void {
+/** Drops this store's entries that this run no longer wants: a profile deleted, or the count back at one. */
+function pruneStaleDesktopEntries(
+  dir: string,
+  entryPrefix: string,
+  keepFileNames: ReadonlySet<string>
+): void {
   let existing: string[]
   try {
     existing = readdirSync(dir)
@@ -144,7 +155,7 @@ function pruneStaleDesktopEntries(dir: string, keepFileNames: ReadonlySet<string
     return
   }
   for (const fileName of existing) {
-    if (fileName.startsWith(DESKTOP_ENTRY_PREFIX) && !keepFileNames.has(fileName)) {
+    if (fileName.startsWith(entryPrefix) && !keepFileNames.has(fileName)) {
       try {
         unlinkSync(join(dir, fileName))
       } catch (error) {
