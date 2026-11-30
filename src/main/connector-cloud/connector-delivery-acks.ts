@@ -31,6 +31,11 @@ export class ConnectorDeliveryAcks {
   private readonly onlyDone = new Set<string>()
   // Pickup waits for a committed admission or the outcome of a replay.
   private readonly unadmitted = new Set<string>()
+  private readonly pending = new Set<Promise<unknown>>()
+
+  async drain(): Promise<void> {
+    await Promise.all(this.pending)
+  }
 
   constructor(
     private readonly deps: {
@@ -139,7 +144,7 @@ export class ConnectorDeliveryAcks {
     } else {
       this.push({ deliveryId, step: 'received' })
     }
-    void done.then((result) => {
+    const finishing = done.then((result) => {
       // Muted or refused deliveries settle with done alone. A confirmed pickup goes with done.
       const unadmitted = this.unadmitted.delete(deliveryId)
       const admitted = unadmitted && result.outcome === 'accepted' && !result.muted
@@ -152,6 +157,8 @@ export class ConnectorDeliveryAcks {
         result
       })
     })
+    this.pending.add(finishing)
+    void finishing.finally(() => this.pending.delete(finishing)).catch(() => {})
   }
 
   /** Deliveries an earlier process received, as a poll lists them. */
@@ -159,7 +166,9 @@ export class ConnectorDeliveryAcks {
     unsettled: readonly { deliveryId: string; conversation: ConnectorConversation }[]
   ): void {
     for (const { deliveryId, conversation } of unsettled) {
-      void this.reconcile(deliveryId, conversation)
+      const reconciliation = this.reconcile(deliveryId, conversation)
+      this.pending.add(reconciliation)
+      void reconciliation.finally(() => this.pending.delete(reconciliation)).catch(() => {})
     }
   }
 
