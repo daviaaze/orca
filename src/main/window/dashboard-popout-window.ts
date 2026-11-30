@@ -14,6 +14,7 @@ import type { KeybindingOverrides } from '../../shared/keybindings/types'
 import { installCompanionWindowZoom, zoomCompanionWindow } from './companion-window-zoom'
 import { wslHostsWindowArguments } from '../wsl/host-lifecycle/wsl-host-gate'
 import { isMacAppPasteInput } from './editing/mac-app-paste-input'
+import { registerProfileDocument } from '../ipc/profiles/profile-document-ipc'
 
 const MIN_WIDTH = 480
 const MIN_HEIGHT = 360
@@ -138,6 +139,7 @@ export function createOrFocusDashboardPopout(
     }
   })
   installPrivilegedWindowNavigationPolicy(window.webContents)
+  registerProfileDocument(window.webContents, 'popout.html')
   // Isolated sessions do not inherit the main session's deny-by-default permission policy.
   window.webContents.session.setPermissionRequestHandler((_webContents, _permission, callback) =>
     callback(false)

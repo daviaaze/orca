@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import { invokeProfileRequest, sendSyncProfileRequest } from '../../renderer/profile-requests'
 import type {
   TerminalConfigImportPreview,
   TerminalConfigImportSource
@@ -10,30 +11,30 @@ import type {
 import type { PreloadApi } from '../../api-types'
 
 export const settingsApi = {
-  get: () => ipcRenderer.invoke('settings:get'),
+  get: () => invokeProfileRequest('settings:get'),
 
-  getSync: () => ipcRenderer.sendSync('settings:get-sync'),
+  getSync: () => sendSyncProfileRequest('settings:get-sync'),
 
-  set: (args: Record<string, unknown>) => ipcRenderer.invoke('settings:set', args),
+  set: (args: Record<string, unknown>) => invokeProfileRequest('settings:set', args),
 
   setActiveRuntimeEnvironmentPreference: (args: { environmentId: string | null }) =>
-    ipcRenderer.invoke('settings:set-active-runtime-environment-preference', args),
+    invokeProfileRequest('settings:set-active-runtime-environment-preference', args),
 
   updatePRBotAuthorOverride: (args: { author: string; isBot: boolean }) =>
-    ipcRenderer.invoke('settings:update-pr-bot-author-override', args),
+    invokeProfileRequest('settings:update-pr-bot-author-override', args),
 
   listFonts: (): Promise<string[]> => ipcRenderer.invoke('settings:listFonts'),
 
   previewGhosttyImport: (
     source?: TerminalConfigImportSource
   ): Promise<TerminalConfigImportPreview> =>
-    ipcRenderer.invoke('settings:previewGhosttyImport', source),
+    invokeProfileRequest('settings:previewGhosttyImport', source),
 
   previewKittyImport: (source?: TerminalConfigImportSource): Promise<TerminalConfigImportPreview> =>
-    ipcRenderer.invoke('settings:previewKittyImport', source),
+    invokeProfileRequest('settings:previewKittyImport', source),
 
   previewWarpThemeImport: (source: WarpThemeImportSource): Promise<WarpThemeImportPreview> =>
-    ipcRenderer.invoke('settings:previewWarpThemeImport', source),
+    invokeProfileRequest('settings:previewWarpThemeImport', source),
 
   onChanged: (callback: (updates: Record<string, unknown>) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, updates: Record<string, unknown>): void =>

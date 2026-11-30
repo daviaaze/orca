@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { parseTerminalSurfaceCloseTarget } from '../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
@@ -39,19 +40,23 @@ import {
   type WorkspaceSessionEntriesPatchResult
 } from '../../shared/workspace-session/workspace-session-entries-patch'
 
-export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeService): void {
+export function registerSessionHandlers(
+  store: Store,
+  runtime: OrcaRuntimeService,
+  ipc: IpcHandleRegistrar = ipcMain
+): void {
   // Why: renderer saves would change a fenced host's frozen source partition, or write back what a
   // WSL move rewrote under this window before main reloads it.
   const isFenced = (hostId?: string | null): boolean =>
     isFrozenOrcadSourceSessionPartition(store, hostId) || isWslMoveWindowWriteHeld()
 
   // Optional hostId preserves local-partition behavior for older renderers.
-  ipcMain.handle('session:get', (_event, hostId?: string | null) => {
+  ipc.handle('session:get', (_event, hostId?: string | null) => {
     return store.getWorkspaceSession(hostId)
   })
 
   // Repo catalogs omit folder-only SSH hosts; enumerate session partitions directly (#12723).
-  ipcMain.handle('session:list-host-ids', () => {
+  ipc.handle('session:list-host-ids', () => {
     return visibleSessionHostIds(store, store.getWorkspaceSessionHostIds())
   })
 
@@ -81,9 +86,9 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
     }
   }
 
-  const relayApplier = registerDesktopRelayHandlers(store, isFenced)
+  const relayApplier = registerDesktopRelayHandlers(store, isFenced, ipc)
 
-  ipcMain.handle(
+  ipc.handle(
     'session:set',
     (
       _event,
@@ -151,12 +156,12 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
     return { status: 'applied', ...withRelays }
   }
 
-  ipcMain.handle('session:patch', (_event, args: WorkspaceSessionPatch, hostId?: string | null) => {
+  ipc.handle('session:patch', (_event, args: WorkspaceSessionPatch, hostId?: string | null) => {
     patchWindowSession(() => args, hostId)
   })
 
   // Changed keys only: rebuilt into whole fields from the stored partition, then saved as a patch.
-  ipcMain.handle(
+  ipc.handle(
     'session:patch-entries',
     (
       _event,
@@ -184,7 +189,7 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
   )
 
   // Window saves cannot shrink main-owned membership; closes must commit explicitly.
-  ipcMain.handle(
+  ipc.handle(
     'session:close-terminal-surface',
     (_event, args: { worktreeId?: unknown; target?: unknown; reason?: unknown } | undefined) => {
       const target = parseTerminalSurfaceCloseTarget(args?.target)
@@ -204,14 +209,12 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
     }
   )
 
-  ipcMain.handle('session:flush', () => {
+  ipc.handle('session:flush', () => {
     // Lifecycle success requires durable writes; Store.flush only logs failures.
     return store.flushPendingOrThrowAsync()
   })
 
-  ipcMain.handle(
-    'session:read-terminal-scrollback',
-    (_event, args: { ref?: unknown } | undefined) =>
-      typeof args?.ref === 'string' ? store.readTerminalScrollbackSnapshotAsync(args.ref) : null
+  ipc.handle('session:read-terminal-scrollback', (_event, args: { ref?: unknown } | undefined) =>
+    typeof args?.ref === 'string' ? store.readTerminalScrollbackSnapshotAsync(args.ref) : null
   )
 }

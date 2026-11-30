@@ -10,6 +10,7 @@ import { verifySandboxPreloadImports } from './sandbox-preload-imports.mjs'
 export async function verifyPreloadSource(source) {
   const exposed = new Map()
   const calls = []
+  const owner = { profileId: 'profile-a', generation: 'activation-a1', documentId: 'document-a1' }
   const ipcRenderer = {
     invoke: async (channel, ...args) => {
       calls.push([channel, ...args])
@@ -19,7 +20,13 @@ export async function verifyPreloadSource(source) {
     once: () => {},
     removeListener: () => {},
     send: () => {},
-    sendSync: () => {}
+    sendSync: (channel, ...args) => {
+      if (channel !== 'profiles:document-owner') {
+        throw new Error(`Unexpected sandbox synchronous request: ${channel}`)
+      }
+      calls.push([channel, ...args])
+      return owner
+    }
   }
   const electron = {
     contextBridge: { exposeInMainWorld: (name, api) => exposed.set(name, api) },
@@ -78,7 +85,10 @@ export async function verifyPreloadSource(source) {
       throw new Error(`Sandbox API did not return the ${String(channel)} bridge result`)
     }
   }
-  if (JSON.stringify(calls) !== JSON.stringify([['app:getIdentity'], ['orcaProfiles:list']])) {
+  if (
+    JSON.stringify(calls) !==
+    JSON.stringify([['profiles:document-owner'], ['app:getIdentity'], ['orcaProfiles:list', owner]])
+  ) {
     throw new Error('Sandbox API invocation changed IPC channels or arguments')
   }
   return { imports }

@@ -12,6 +12,7 @@ import type { UIZoomDirection } from '../../shared/app-lifecycle/windows/ui-zoom
 import type { KeybindingOverrides } from '../../shared/keybindings/types'
 import { installCompanionWindowZoom, zoomCompanionWindow } from './companion-window-zoom'
 import { wslHostsWindowArguments } from '../wsl/host-lifecycle/wsl-host-gate'
+import { registerProfileDocument } from '../ipc/profiles/profile-document-ipc'
 
 let spaceWindow: BrowserWindow | null = null
 
@@ -73,6 +74,7 @@ export function createOrFocusWorkspaceSpaceWindow(
   })
   spaceWindow = window
   installPrivilegedWindowNavigationPolicy(window.webContents)
+  registerProfileDocument(window.webContents, 'space.html')
   window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) =>
     callback(false)
   )

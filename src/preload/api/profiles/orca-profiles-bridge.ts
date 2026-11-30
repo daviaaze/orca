@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import { invokeProfileRequest } from '../../renderer/profile-requests'
 import type { PreloadApi } from '../../api-types'
 import {
   ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL,
@@ -12,8 +13,8 @@ import { prepareAndInvokeAppRestart } from '../../renderer/restart/renderer-rest
 import { awaitBeforeUnloadCheckpoint } from '../../renderer/renderer-runtime'
 
 export const orcaProfilesApi = {
-  list: () => ipcRenderer.invoke('orcaProfiles:list'),
-  authStatus: () => ipcRenderer.invoke('orcaProfiles:authStatus'),
+  list: () => invokeProfileRequest('orcaProfiles:list'),
+  authStatus: () => invokeProfileRequest('orcaProfiles:authStatus'),
   onAuthStatusChanged: (callback: () => void): (() => void) => {
     const listener = (): void => callback()
     ipcRenderer.on(ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL, listener)
@@ -27,22 +28,22 @@ export const orcaProfilesApi = {
     ipcRenderer.on(ORCA_PROFILE_SIGN_IN_PROGRESS_CHANGED_CHANNEL, listener)
     return () => ipcRenderer.removeListener(ORCA_PROFILE_SIGN_IN_PROGRESS_CHANGED_CHANNEL, listener)
   },
-  createLocal: (args) => ipcRenderer.invoke('orcaProfiles:createLocal', args),
-  createCloudLinked: (args) => ipcRenderer.invoke('orcaProfiles:createCloudLinked', args),
+  createLocal: (args) => invokeProfileRequest('orcaProfiles:createLocal', args),
+  createCloudLinked: (args) => invokeProfileRequest('orcaProfiles:createCloudLinked', args),
   switchProfile: (args) =>
     prepareAndInvokeAppRestart(
       window,
-      (): Promise<SwitchOrcaProfileResult> => ipcRenderer.invoke('orcaProfiles:switch', args),
+      (): Promise<SwitchOrcaProfileResult> => invokeProfileRequest('orcaProfiles:switch', args),
       awaitBeforeUnloadCheckpoint,
       (result) => result.status === 'relaunching'
     ),
   transferProject: async (args) => {
     const invoke = (): Promise<TransferOrcaProfileProjectResult> =>
-      ipcRenderer.invoke('orcaProfiles:transferProject', args)
+      invokeProfileRequest('orcaProfiles:transferProject', args)
     if (args.mode !== 'move') {
       return invoke()
     }
-    const current: OrcaProfileListResult = await ipcRenderer.invoke('orcaProfiles:list')
+    const current: OrcaProfileListResult = await invokeProfileRequest('orcaProfiles:list')
     if (args.sourceProfileId !== current.activeProfileId) {
       return invoke()
     }
@@ -53,17 +54,17 @@ export const orcaProfilesApi = {
       (result) => result.status === 'transferred' && result.willRelaunch === true
     )
   },
-  findProjectProfiles: (args) => ipcRenderer.invoke('orcaProfiles:findProjectProfiles', args),
-  connectCurrent: () => ipcRenderer.invoke('orcaProfiles:connectCurrent'),
-  signInProgress: () => ipcRenderer.invoke('orcaProfiles:signInProgress'),
-  cancelSignIn: () => ipcRenderer.invoke('orcaProfiles:cancelSignIn'),
-  refreshAuth: () => ipcRenderer.invoke('orcaProfiles:refreshAuth'),
-  signOutCurrent: () => ipcRenderer.invoke('orcaProfiles:signOutCurrent'),
-  selectOrg: (args) => ipcRenderer.invoke('orcaProfiles:selectOrg', args),
-  orgMembersList: (args) => ipcRenderer.invoke('orcaProfiles:orgMembersList', args),
-  orgMemberInvite: (args) => ipcRenderer.invoke('orcaProfiles:orgMemberInvite', args),
-  orgInviteRevoke: (args) => ipcRenderer.invoke('orcaProfiles:orgInviteRevoke', args),
-  orgMemberChangeRole: (args) => ipcRenderer.invoke('orcaProfiles:orgMemberChangeRole', args),
-  orgMemberRemove: (args) => ipcRenderer.invoke('orcaProfiles:orgMemberRemove', args),
-  openCloudConsole: (args) => ipcRenderer.invoke('orcaProfiles:openCloudConsole', args)
+  findProjectProfiles: (args) => invokeProfileRequest('orcaProfiles:findProjectProfiles', args),
+  connectCurrent: () => invokeProfileRequest('orcaProfiles:connectCurrent'),
+  signInProgress: () => invokeProfileRequest('orcaProfiles:signInProgress'),
+  cancelSignIn: () => invokeProfileRequest('orcaProfiles:cancelSignIn'),
+  refreshAuth: () => invokeProfileRequest('orcaProfiles:refreshAuth'),
+  signOutCurrent: () => invokeProfileRequest('orcaProfiles:signOutCurrent'),
+  selectOrg: (args) => invokeProfileRequest('orcaProfiles:selectOrg', args),
+  orgMembersList: (args) => invokeProfileRequest('orcaProfiles:orgMembersList', args),
+  orgMemberInvite: (args) => invokeProfileRequest('orcaProfiles:orgMemberInvite', args),
+  orgInviteRevoke: (args) => invokeProfileRequest('orcaProfiles:orgInviteRevoke', args),
+  orgMemberChangeRole: (args) => invokeProfileRequest('orcaProfiles:orgMemberChangeRole', args),
+  orgMemberRemove: (args) => invokeProfileRequest('orcaProfiles:orgMemberRemove', args),
+  openCloudConsole: (args) => invokeProfileRequest('orcaProfiles:openCloudConsole', args)
 } satisfies PreloadApi['orcaProfiles']

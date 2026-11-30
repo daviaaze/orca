@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { Store } from '../persistence/loading-store/store'
@@ -105,7 +106,8 @@ export function carriedRelayStatus(
  *  Returns the per-call applier the entries patch uses for relay ids that ride with it. */
 export function registerDesktopRelayHandlers(
   store: RelayStore,
-  isFenced: (hostId: string) => boolean
+  isFenced: (hostId: string) => boolean,
+  ipc: IpcHandleRegistrar = ipcMain
 ): (hostIds: readonly ExecutionHostId[]) => DesktopRelayHostApply {
   // Main-owned layout never applies the window's relay ids by ownership, so nothing is adopted there.
   const legacyBaseline: LegacyRelayBaseline = ORCA_LAYOUT_OWNER_IS_MAIN
@@ -134,50 +136,47 @@ export function registerDesktopRelayHandlers(
     }
   }
   // Answering proves this main registered the apply handler; older mains reject the probe.
-  ipcMain.handle('session:desktop-relays-version', () => DESKTOP_RELAY_WRITE_VERSION)
+  ipc.handle('session:desktop-relays-version', () => DESKTOP_RELAY_WRITE_VERSION)
 
-  ipcMain.handle(
-    'session:apply-desktop-relays',
-    (_event, args: unknown): DesktopRelayWriteResult => {
-      const { hosts } = desktopRelayWriteSchema.parse(args)
-      const result: DesktopRelayWriteResult = {
-        applied: [],
-        unchanged: [],
-        skipped: [],
-        refused: []
-      }
-      const hostIds = hosts.map(({ hostId: rawHostId }) => {
-        const hostId = parseExecutionHostId(rawHostId)?.id
-        if (!hostId) {
-          throw new Error(`invalid_relay_host:${rawHostId}`)
-        }
-        return hostId
-      })
-      const apply = relayApplier(hostIds)
-      for (const [index, { hostId: _rawHostId, ...host }] of hosts.entries()) {
-        const hostId = hostIds[index]!
-        if (isFenced(hostId)) {
-          result.skipped.push(hostId)
-          continue
-        }
-        const { patch, refused, changedTabIds, stored } = apply(
-          hostId,
-          host,
-          store.getWorkspaceSession(hostId)
-        )
-        if (refused) {
-          result.refused.push(hostId)
-        }
-        if (patch) {
-          store.patchWorkspaceSessionRelays(patch, hostId, changedTabIds)
-          stored()
-          result.applied.push(hostId)
-        } else {
-          result.unchanged.push(hostId)
-        }
-      }
-      return result
+  ipc.handle('session:apply-desktop-relays', (_event, args: unknown): DesktopRelayWriteResult => {
+    const { hosts } = desktopRelayWriteSchema.parse(args)
+    const result: DesktopRelayWriteResult = {
+      applied: [],
+      unchanged: [],
+      skipped: [],
+      refused: []
     }
-  )
+    const hostIds = hosts.map(({ hostId: rawHostId }) => {
+      const hostId = parseExecutionHostId(rawHostId)?.id
+      if (!hostId) {
+        throw new Error(`invalid_relay_host:${rawHostId}`)
+      }
+      return hostId
+    })
+    const apply = relayApplier(hostIds)
+    for (const [index, { hostId: _rawHostId, ...host }] of hosts.entries()) {
+      const hostId = hostIds[index]!
+      if (isFenced(hostId)) {
+        result.skipped.push(hostId)
+        continue
+      }
+      const { patch, refused, changedTabIds, stored } = apply(
+        hostId,
+        host,
+        store.getWorkspaceSession(hostId)
+      )
+      if (refused) {
+        result.refused.push(hostId)
+      }
+      if (patch) {
+        store.patchWorkspaceSessionRelays(patch, hostId, changedTabIds)
+        stored()
+        result.applied.push(hostId)
+      } else {
+        result.unchanged.push(hostId)
+      }
+    }
+    return result
+  })
   return relayApplier
 }

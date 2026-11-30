@@ -7,7 +7,7 @@ import {
   isTrustedMainRendererSender,
   type MainRendererSender
 } from './renderer-requests/main-renderer-sender-trust'
-import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
+import { registerLazyIpcHandleGroup, type IpcHandleRegistrar } from './lazy-ipc-handle-group'
 
 const UI_JIRA_FILTER_IPC_CHANNELS = [
   'ui:getJiraQuickFilters',
@@ -59,26 +59,31 @@ export function getTrustedUIRendererWindow(): BrowserWindow | null {
 
 export function registerUIHandlers(
   store: Store,
-  options: { isDashboardPopoutRenderer?: (sender: WebContents) => boolean } = {}
+  options: { isDashboardPopoutRenderer?: (sender: WebContents) => boolean } = {},
+  ipc: IpcHandleRegistrar = ipcMain
 ): void {
   store.onUIChanged((ui) => sendToTrustedUIRenderer('ui:stateChanged', ui))
 
-  registerLazyIpcHandleGroup(UI_JIRA_FILTER_IPC_CHANNELS, async (ipc) => {
-    const { registerUiJiraFilterHandlers } = await import('./ui-jira-filters-ipc')
-    registerUiJiraFilterHandlers(store, ipc)
-  })
-  ipcMain.handle('ui:get', () => {
+  registerLazyIpcHandleGroup(
+    UI_JIRA_FILTER_IPC_CHANNELS,
+    async (ipc) => {
+      const { registerUiJiraFilterHandlers } = await import('./ui-jira-filters-ipc')
+      registerUiJiraFilterHandlers(store, ipc)
+    },
+    ipc
+  )
+  ipc.handle('ui:get', () => {
     return store.getUI()
   })
 
-  ipcMain.handle('ui:set', (_event, args: Partial<PersistedUIState>) => {
+  ipc.handle('ui:set', (_event, args: Partial<PersistedUIState>) => {
     // A window a WSL move rewrote under is stale until main reloads it.
     if (!isWslMoveWindowWriteHeld()) {
       store.updateUI(args)
     }
   })
 
-  ipcMain.handle('ui:recordFeatureInteraction', (_event, id: unknown) => {
+  ipc.handle('ui:recordFeatureInteraction', (_event, id: unknown) => {
     if (!isFeatureInteractionId(id)) {
       throw new Error('invalid_feature_interaction_id')
     }

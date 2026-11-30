@@ -1,4 +1,7 @@
 import { BrowserWindow, ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import { captureProfileDocument, profileRequests } from '../profiles/profile-document-ipc'
+import type { ProfileContextOwner } from '../../../shared/orca-profiles/profile-context-owner'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
@@ -13,9 +16,10 @@ const registryRoot = getRuntimeEnvironmentRegistryRoot
 
 export function registerSettingsHandlers(
   store: Store,
-  agentAwakeService?: AgentAwakeService
+  agentAwakeService?: AgentAwakeService,
+  ipc: IpcHandleRegistrar = ipcMain
 ): void {
-  registerLazySettingsImportAndAppIconHandlers(store)
+  registerLazySettingsImportAndAppIconHandlers(store, ipc)
   ipcMain.handle(
     'agentAwake:getStatus',
     () => agentAwakeService?.getStatus() ?? { mode: 'off', active: false }
@@ -39,12 +43,12 @@ export function registerSettingsHandlers(
     }
   })
 
-  ipcMain.handle(
+  ipc.handle(
     'settings:get',
     async () => await readSettingsWithRuntimeEnvironmentPreference(store, registryRoot())
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'settings:update-pr-bot-author-override',
     async (event, args: { author: string; isBot: boolean }) => {
       const { applyPRBotAuthorOverride } =
@@ -60,11 +64,18 @@ export function registerSettingsHandlers(
   )
 
   // PTYs can bind before hydration; transport authority selection needs persisted settings synchronously.
-  ipcMain.on('settings:get-sync', async (event) => {
-    event.returnValue = await readSettingsWithRuntimeEnvironmentPreference(store, registryRoot())
+  ipcMain.on('settings:get-sync', async (event, owner: ProfileContextOwner) => {
+    try {
+      const context = captureProfileDocument(event, owner)
+      event.returnValue = await profileRequests().run(event.sender.id, owner, () =>
+        readSettingsWithRuntimeEnvironmentPreference(context.store, registryRoot())
+      )
+    } catch {
+      event.returnValue = null
+    }
   })
 
-  ipcMain.handle('settings:set', async (event, args: Partial<GlobalSettings>) => {
+  ipc.handle('settings:set', async (event, args: Partial<GlobalSettings>) => {
     const { handleSettingsSet } = await import('./settings-set-handler')
     const { sanitizedArgs, before, result } = await handleSettingsSet(
       store,
@@ -84,7 +95,7 @@ export function registerSettingsHandlers(
     return store.getSettings()
   })
 
-  ipcMain.handle(
+  ipc.handle(
     'settings:set-active-runtime-environment-preference',
     async (event, args: { environmentId?: unknown }): Promise<GlobalSettings> => {
       const requestedEnvironmentId = args?.environmentId

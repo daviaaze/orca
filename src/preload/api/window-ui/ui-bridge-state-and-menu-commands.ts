@@ -2,6 +2,7 @@ import type { MarkdownDocument } from '../../../shared/file-listing/file-documen
 import type { BotDeepLinkOutcome } from '../../../shared/bot-deep-link'
 import type { BrowserTabCreateRequest } from '../../../shared/browser/workspaces/browser-tab-create-request'
 import { ipcRenderer } from 'electron'
+import { invokeProfileRequest } from '../../renderer/profile-requests'
 import type { PersistedUIState } from '../../../shared/orca-profiles/persisted-ui-state-types'
 import type { KeybindingActionId } from '../../../shared/keybindings/types'
 import type { PreloadApi } from '../../api-types'
@@ -11,14 +12,14 @@ import type {
 } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 
 export const uiStateAndMenuCommandsApi = {
-  getJiraQuickFilters: () => ipcRenderer.invoke('ui:getJiraQuickFilters'),
-  setJiraQuickFilters: (state) => ipcRenderer.invoke('ui:setJiraQuickFilters', state),
-  getJiraSavedFilters: () => ipcRenderer.invoke('ui:getJiraSavedFilters'),
-  mutateJiraSavedFilters: (mutation) => ipcRenderer.invoke('ui:mutateJiraSavedFilters', mutation),
-  get: () => ipcRenderer.invoke('ui:get'),
-  set: (args) => ipcRenderer.invoke('ui:set', args),
-  setWithAck: (args) => ipcRenderer.invoke('ui:set', args),
-  recordFeatureInteraction: (id) => ipcRenderer.invoke('ui:recordFeatureInteraction', id),
+  getJiraQuickFilters: () => invokeProfileRequest('ui:getJiraQuickFilters'),
+  setJiraQuickFilters: (state) => invokeProfileRequest('ui:setJiraQuickFilters', state),
+  getJiraSavedFilters: () => invokeProfileRequest('ui:getJiraSavedFilters'),
+  mutateJiraSavedFilters: (mutation) => invokeProfileRequest('ui:mutateJiraSavedFilters', mutation),
+  get: () => invokeProfileRequest('ui:get'),
+  set: (args) => invokeProfileRequest('ui:set', args),
+  setWithAck: (args) => invokeProfileRequest('ui:set', args),
+  recordFeatureInteraction: (id) => invokeProfileRequest('ui:recordFeatureInteraction', id),
   onStateChanged: (callback: (ui: PersistedUIState) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, ui: PersistedUIState): void => callback(ui)
     ipcRenderer.on('ui:stateChanged', listener)

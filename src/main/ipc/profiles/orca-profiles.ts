@@ -18,7 +18,7 @@ import {
   getOrcaCloudSignInProgress,
   onOrcaCloudSignInProgressChanged
 } from '../../orca-profiles/cloud-auth/profile-cloud-sign-in-progress'
-import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
+import { registerLazyIpcHandleGroup, type IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { RegisterOrcaProfileHandlersOptions } from './orca-profile-action-handlers'
 
 const ORCA_PROFILE_ACTION_IPC_CHANNELS = [
@@ -46,18 +46,19 @@ const ORCA_PROFILE_ORG_MEMBER_IPC_CHANNELS = [
 export function registerOrcaProfileHandlers(
   store: Store,
   orcaAccount: OrcaAccountService,
-  options: RegisterOrcaProfileHandlersOptions = {}
+  options: RegisterOrcaProfileHandlersOptions = {},
+  registrar: IpcHandleRegistrar = ipcMain
 ): void {
-  ipcMain.handle('orcaProfiles:list', (): OrcaProfileListResult => ({
+  registrar.handle('orcaProfiles:list', (): OrcaProfileListResult => ({
     ...getOrcaProfileListState(),
     multiProfileUi: isMultiProfileUiEnabled()
   }))
 
-  ipcMain.handle('orcaProfiles:authStatus', (): OrcaProfileAuthStatus =>
+  registrar.handle('orcaProfiles:authStatus', (): OrcaProfileAuthStatus =>
     orcaAccount.getAuthStatus()
   )
 
-  ipcMain.handle('orcaProfiles:signInProgress', (): OrcaCloudSignInProgress | null =>
+  registrar.handle('orcaProfiles:signInProgress', (): OrcaCloudSignInProgress | null =>
     getOrcaCloudSignInProgress()
   )
 
@@ -66,14 +67,22 @@ export function registerOrcaProfileHandlers(
   broadcastTeamPolicyChanges()
   onOrcaCloudSignInProgressChanged(broadcastOrcaProfileSignInProgressChanged)
 
-  registerLazyIpcHandleGroup(ORCA_PROFILE_ACTION_IPC_CHANNELS, async (ipc) => {
-    const { registerOrcaProfileActionHandlers } = await import('./orca-profile-action-handlers')
-    registerOrcaProfileActionHandlers(store, orcaAccount, options, ipc)
-  })
+  registerLazyIpcHandleGroup(
+    ORCA_PROFILE_ACTION_IPC_CHANNELS,
+    async (ipc) => {
+      const { registerOrcaProfileActionHandlers } = await import('./orca-profile-action-handlers')
+      registerOrcaProfileActionHandlers(store, orcaAccount, options, ipc)
+    },
+    registrar
+  )
 
-  registerLazyIpcHandleGroup(ORCA_PROFILE_ORG_MEMBER_IPC_CHANNELS, async (ipc) => {
-    const { registerOrcaProfileOrgMemberHandlers } =
-      await import('./orca-profile-org-members-handlers')
-    registerOrcaProfileOrgMemberHandlers(ipc)
-  })
+  registerLazyIpcHandleGroup(
+    ORCA_PROFILE_ORG_MEMBER_IPC_CHANNELS,
+    async (ipc) => {
+      const { registerOrcaProfileOrgMemberHandlers } =
+        await import('./orca-profile-org-members-handlers')
+      registerOrcaProfileOrgMemberHandlers(ipc)
+    },
+    registrar
+  )
 }

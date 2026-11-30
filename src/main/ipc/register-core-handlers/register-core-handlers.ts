@@ -1,4 +1,5 @@
 import { app } from 'electron'
+import { profileRequestRegistrar } from '../profiles/profile-document-ipc'
 import { registerAppHandlers } from '../app'
 import { canCreateWslHostService } from '../wsl/wsl-host-service-availability'
 import { registerNonWindowsWslIpcStubs } from '../wsl/non-windows-wsl-ipc-stubs'
@@ -97,6 +98,7 @@ export async function registerCoreHandlers(
     throw new Error('Renderer shutdown checkpoint must be composed before core handlers')
   }
   return (registration ??= (async () => {
+    const profileIpc = profileRequestRegistrar(store)
     registerAppHandlers(store, {
       rendererCheckpoint,
       onBeforeRelaunch: lifecycleOptions.onBeforeRelaunch,
@@ -123,7 +125,7 @@ export async function registerCoreHandlers(
     }
     registerStatsHandlers(stats)
     registerNotificationHandlers(store, runtime)
-    registerSettingsHandlers(store, agentAwakeService)
+    registerSettingsHandlers(store, agentAwakeService, profileIpc)
     registerLazySkillsHandlers(store, runtime)
     registerLazySkillDeleteIpcHandlers(store, runtime)
     if (automations) {
@@ -150,12 +152,17 @@ export async function registerCoreHandlers(
     if (!lifecycleOptions.orcaAccount) {
       throw new Error('Orca account service must be initialized before core handlers')
     }
-    registerOrcaProfileHandlers(store, lifecycleOptions.orcaAccount, {
-      onBeforeRelaunch: lifecycleOptions.onBeforeRelaunch
-    })
+    registerOrcaProfileHandlers(
+      store,
+      lifecycleOptions.orcaAccount,
+      {
+        onBeforeRelaunch: lifecycleOptions.onBeforeRelaunch
+      },
+      profileIpc
+    )
     registerBrowserHandlers(store)
-    registerSessionHandlers(store, runtime)
-    registerUIHandlers(store, { isDashboardPopoutRenderer })
+    registerSessionHandlers(store, runtime, profileIpc)
+    registerUIHandlers(store, { isDashboardPopoutRenderer }, profileIpc)
     registerLazyEmulatorHandlers((id) => runtime.getEmulatorBridge()?.getIosVideoStreamUrl(id))
     registerLazyWorkspacePortHandlers(store)
     registerFilesystemHandlers(store, commitMessageAgentEnv)
