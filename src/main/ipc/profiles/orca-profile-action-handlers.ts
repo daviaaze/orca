@@ -152,7 +152,7 @@ export function registerOrcaProfileActionHandlers(
         undefined,
         store.getSettings()
       )
-      syncProfileDesktopEntries(result.profiles)
+      syncProfileDesktopEntries(result.profiles, getProfileUserDataPath())
       return result
     }
   )
