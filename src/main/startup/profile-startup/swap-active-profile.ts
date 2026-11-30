@@ -8,6 +8,7 @@ import {
   getOrcaProfileStateDatabaseFile,
   getProfileUserDataPath
 } from '../../orca-profiles/profile-storage-paths'
+import { markOrcaProfileOpenedThisRun } from '../../orca-profiles/profiles-opened-this-run'
 import { createProfileStateStoreForStartup } from '../../persistence/profile-state/startup/profile-state-startup-authority'
 import {
   flushActiveProfileBeforeFileMutation,
@@ -61,6 +62,9 @@ async function doSwap(newProfileId: string, options: SwapActiveProfileOptions): 
   await withinProfilePersistenceDeadline(async () => {
     await options.onBeforeSwap?.()
   })
+  // A failed speculative open can retain handles too, so protect both profiles before opening it.
+  markOrcaProfileOpenedThisRun(activeProfileId)
+  markOrcaProfileOpenedThisRun(newProfileId)
   const destination = await withinProfilePersistenceDeadline((signal) =>
     createProfileStateStoreForStartup({
       userDataPath,
