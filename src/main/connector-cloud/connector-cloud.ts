@@ -257,6 +257,7 @@ export class ConnectorCloud {
   ): ReturnType<ConnectorPollClient['reply']> | null {
     return this.connection.client?.reply(...args) ?? null
   }
+  /** Null while no client runs: signed out, no bot the cloud can reach, or Orca quitting. */
   postAsBot(
     ...args: Parameters<ConnectorPollClient['postAsBot']>
   ): ReturnType<ConnectorPollClient['postAsBot']> | null {
