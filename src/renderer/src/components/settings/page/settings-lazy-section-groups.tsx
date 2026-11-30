@@ -33,6 +33,7 @@ const CAPABILITY_SECTIONS = new Set([
 
 const SETUP_WORKFLOW_SECTIONS = new Set([
   'orca-account',
+  'profiles',
   'setup-guide',
   'general',
   'integrations',
@@ -84,11 +85,16 @@ const LazyCapabilityGroup = lazyWithPreload(() =>
 )
 
 const LazySetupWorkflowGroup = lazyWithPreload(() =>
-  import('./settings-setup-workflow-section-renderers').then((m) => ({
+  // Static imports would eagerly load profile management with the Settings shell.
+  Promise.all([
+    import('./settings-setup-workflow-section-renderers'),
+    import('./settings-profiles-section-renderer')
+  ]).then(([m, profiles]) => ({
     default: function SetupWorkflowSettingsGroup({ context, t }: SectionGroupProps) {
       return (
         <>
           {m.renderOrcaAccountSettingsSection(context, t)}
+          {profiles.renderProfilesSettingsSection(context, t)}
           {m.renderSetupGuideSettingsSection(context, t)}
           {m.renderGeneralSettingsSection(context, t)}
           {m.renderWorkspaceCleanupSettingsSection(context, t)}

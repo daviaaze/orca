@@ -6,6 +6,7 @@ import type {
   OrcaProfileSummary
 } from '../../../shared/orca-profiles/orca-profiles'
 import { sanitizeProfileName } from '../profile-index-schema'
+import { orcaProfileInitial } from '../../../shared/orca-profiles/orca-profile-edits'
 import { loadOrCreateProfileIndex, writeProfileIndex } from '../profile-index-store'
 import { getOrcaProfileDirectory, getOrcaProfileIndexPath } from '../profile-storage-paths'
 import {
@@ -17,10 +18,6 @@ import {
 
 export type CreateCloudLinkedOrcaProfileRecordResult = OrcaProfileListState & {
   profile: OrcaProfileSummary
-}
-
-function profileInitial(name: string): string {
-  return (name.match(/[A-Za-z0-9]/)?.[0] ?? 'C').toUpperCase()
 }
 
 function toCloudLinkedProfile(
@@ -74,7 +71,7 @@ export function createCloudLinkedOrcaProfileRecord(
     name,
     avatar: {
       kind: 'initials',
-      initials: profileInitial(name),
+      initials: orcaProfileInitial(name, 'C'),
       color: 'neutral'
     },
     kind: 'cloud-linked',
