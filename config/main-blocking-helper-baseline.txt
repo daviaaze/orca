@@ -1062,8 +1062,9 @@
 3 src/main/runtime/agent-senders/agent-sender-refresh-gate.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
 4 src/main/runtime/agent-senders/runtime-agent-sender-history-triggers.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
 1 src/main/runtime/agent-senders/runtime-agent-sender-worker-history.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
+1 src/main/runtime/agent-session/environment/structured-agent-profile-default-env.ts # reads the small profile index once per structured omp session launch (user-initiated); not a hot path
 2 src/main/runtime/agent-session/environment/structured-session-child-env.ts
-1 src/main/runtime/agent-session/installation/runtime-structured-agent-host.ts # startLocalAgentSessionRecordStoreOpen moved here from runtime-identity-state (one-shot startup open)
+2 src/main/runtime/agent-session/installation/runtime-structured-agent-host.ts # one-shot startup store open plus profile-default selection for a user-triggered OMP launch
 1 src/main/runtime/agent-session/installation/structured-agent-runtime-registrations.ts
 1 src/main/runtime/agent-session/installation/structured-agent-session-host-assembly.ts
 1 src/main/runtime/agent-session/installation/structured-agent-session-runtime.ts
