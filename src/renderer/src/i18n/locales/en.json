@@ -33862,8 +33862,11 @@
     "activityNew": "New activity",
     "autoHide": "Auto-hide rail",
     "keepOpen": "Keep rail open",
-    "hide": "Hide rail",
-    "profiles": {
+    "hide": "Hide rail"
+  },
+  "orcaProfiles": {
+    "switcher": {
+      "menu": "Profiles",
       "new": "New profile",
       "switching": "Switching…"
     }
