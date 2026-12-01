@@ -77,6 +77,10 @@ export function useNativeChatComposerSubmit(args: {
   const { agent, orcaCommands, setCaret, setDraft, structuredTransport, submitEmpty, textareaRef } =
     args
   const threadGoal = structuredTransport?.threadGoal
+  const structured = structuredTransport !== undefined
+  const optionsSurface = structuredTransport?.optionsSurface
+  const optionSnapshot = structuredTransport?.optionSnapshot
+  const hostSetsGoals = threadGoal !== undefined
   // Goal entry is part of the draft: it survives the chat view being released.
   const [entered, setEntered] = useNativeChatViewState(`goal-entry:${draftScopeKey}`, false)
   const active = entered && structuredTransport !== undefined
@@ -89,11 +93,10 @@ export function useNativeChatComposerSubmit(args: {
             ? agentSessionInteractionCommand(agent ?? '', item.token)
             : null
         const modePick =
-          mode !== null &&
-          structuredTransport?.optionSnapshot.some((entry) => entry.id === 'interactionMode')
+          mode !== null && optionSnapshot?.some((entry) => entry.id === 'interactionMode')
         if (
-          !structuredTransport ||
-          (!modePick && !structuredAgentSessionPickEntersGoalMode(item, threadGoal !== undefined))
+          !structured ||
+          (!modePick && !structuredAgentSessionPickEntersGoalMode(item, hostSetsGoals))
         ) {
           pick(item)
           return
@@ -108,14 +111,14 @@ export function useNativeChatComposerSubmit(args: {
           return
         }
         if (modePick && mode !== null) {
-          if (!structuredTransport.optionsSurface.admits?.('interactionMode', mode)) {
+          if (!optionsSurface?.admits?.('interactionMode', mode)) {
             input?.focus()
             return
           }
           runSessionOptionSurfaceCall(
             mode,
             () => undefined,
-            () => structuredTransport.optionsSurface.setOption('interactionMode', mode)
+            () => optionsSurface.setOption('interactionMode', mode)
           )
         }
         setDraft(next.draft)
@@ -134,9 +137,11 @@ export function useNativeChatComposerSubmit(args: {
       setCaret,
       setDraft,
       setEntered,
-      structuredTransport,
-      textareaRef,
-      threadGoal
+      structured,
+      optionsSurface,
+      optionSnapshot,
+      hostSetsGoals,
+      textareaRef
     ]
   )
 
