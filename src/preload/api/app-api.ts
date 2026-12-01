@@ -94,7 +94,6 @@ export type PlatformApi = {
     arch: string
     /** Login shell or ComSpec when available. */
     shell: string
-    displayServer: 'wayland' | 'x11' | null
     /** Material this window was created with; secondary windows and the web client are 'off'. */
     windowMaterial: WindowMaterial
   }

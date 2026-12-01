@@ -27,20 +27,6 @@ export async function awaitBeforeUnloadCheckpoint(): Promise<void> {
 
 export const startupDiagnosticsEnabled = process.env.ORCA_STARTUP_DIAGNOSTICS === '1'
 
-export function getLinuxDisplayServer(): 'wayland' | 'x11' | null {
-  if (process.platform !== 'linux') {
-    return null
-  }
-  if (
-    process.env.WAYLAND_DISPLAY ||
-    process.env.XDG_SESSION_TYPE?.toLowerCase() === 'wayland' ||
-    process.env.ELECTRON_OZONE_PLATFORM_HINT?.toLowerCase() === 'wayland'
-  ) {
-    return 'wayland'
-  }
-  return process.env.DISPLAY ? 'x11' : null
-}
-
 export const browserFindSubscriptions = createBrowserFindSubscriptions()
 export const browserClientPageRendererRequests = createBrowserClientPageRendererRequests({
   ipc: ipcRenderer,
