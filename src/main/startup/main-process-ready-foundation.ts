@@ -19,7 +19,7 @@ import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { loadWslMoveFence } from '../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { wslHostsGateOpen, wslHostsServing } from '../wsl/host-lifecycle/wsl-host-gate'
-import { createProfileStateStoreForStartup } from '../persistence/profile-state/startup/profile-state-startup-authority'
+import { createActiveProfileStateStore } from './profile-startup/active-profile-state-store'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { initializeBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
 import { scheduleSecretProtectionGapReport } from '../host/deferred-secret-protection-report'
@@ -164,7 +164,7 @@ export async function initializeReadyFoundation(): Promise<void> {
     await loadWslMappedDriveAnswers(getAppEnvironment().getPath('userData'))
   }
   loadWslMoveFence(getAppEnvironment().getPath('userData'))
-  const profileState = await createProfileStateStoreForStartup({
+  const profileState = await createActiveProfileStateStore({
     userDataPath: getProfileUserDataPath(),
     dataFile: profile.dataFile,
     databaseFile: profile.stateDatabaseFile,

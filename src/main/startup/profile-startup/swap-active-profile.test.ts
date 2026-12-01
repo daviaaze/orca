@@ -22,6 +22,10 @@ import { swapActiveProfile } from './swap-active-profile'
 import * as profileOperations from '../../persistence/loading-store/profile-operation-admission'
 const connector = vi.hoisted(() => ({ resume: vi.fn() }))
 const profileWindow = vi.hoisted(() => ({ visible: false, send: vi.fn(), reload: vi.fn() }))
+const persistenceFailure = vi.hoisted(() => vi.fn())
+vi.mock('./profile-state-write-failure', () => ({
+  reportProfileStateWriteFailure: persistenceFailure
+}))
 
 vi.mock('electron', () => ({
   BrowserWindow: {
@@ -66,9 +70,19 @@ vi.mock('../main-process-state', () => ({
   }
 }))
 vi.mock('../../persistence/profile-state/startup/profile-state-startup-authority', () => ({
-  createProfileStateStoreForStartup: (options: ProfileStateStoreFactoryOptions) => ({
-    store: createSqliteTestStore(Store, options)
-  })
+  createProfileStateStoreForStartup: (
+    options: ProfileStateStoreFactoryOptions & {
+      onPersistenceFailure?: (error: Error) => void
+    }
+  ) => {
+    const store = createSqliteTestStore(Store, options)
+    const abort = store.abortProfileWritesAsync.bind(store)
+    vi.spyOn(store, 'abortProfileWritesAsync').mockImplementation(async () => {
+      options.onPersistenceFailure?.(new Error('Profile state writer was aborted'))
+      await abort()
+    })
+    return { store }
+  }
 }))
 vi.mock('../cloud-startup/main-process-connector-startup', () => ({
   pauseMainProcessConnectorForProfileSwitch: async () => connector.resume
@@ -82,6 +96,7 @@ let destination = ''
 
 function initializeFixture(): void {
   connector.resume.mockReset()
+  persistenceFailure.mockReset()
   profileWindow.visible = false
   profileWindow.send.mockReset()
   profileWindow.reload.mockReset()
@@ -133,6 +148,7 @@ describe('profile swap persistence cutover', () => {
         }
       })
     ).rejects.toThrow('forced outgoing flush failure')
+    expect(persistenceFailure).not.toHaveBeenCalled()
     expect(index.getOrcaProfileListState(directory).activeProfileId).toBe('local-default')
     expect(mainProcessState.store?.getProfileStorageDirectory()).toBe(
       join(directory, 'profiles', 'local-default')

@@ -8,7 +8,7 @@ import {
   getOrcaProfileStateDatabaseFile,
   getProfileUserDataPath
 } from '../../orca-profiles/profile-storage-paths'
-import { createProfileStateStoreForStartup } from '../../persistence/profile-state/startup/profile-state-startup-authority'
+import { createActiveProfileStateStore } from './active-profile-state-store'
 import {
   flushActiveProfileBeforeFileMutation,
   flushActiveProfileBeforeRelaunch,
@@ -63,7 +63,7 @@ async function doSwap(newProfileId: string, options: SwapActiveProfileOptions): 
     await options.onBeforeSwap?.()
   })
   const destination = await withinProfilePersistenceDeadline((signal) =>
-    createProfileStateStoreForStartup({
+    createActiveProfileStateStore({
       userDataPath,
       dataFile: getOrcaProfileDataFile(newProfileId, userDataPath),
       databaseFile: getOrcaProfileStateDatabaseFile(newProfileId, userDataPath),
