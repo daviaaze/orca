@@ -1,5 +1,5 @@
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import { memo, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import {
   registerAgentSubjectReadCapture,
@@ -36,7 +36,7 @@ import {
 } from '../../../bots/bot-background-sessions'
 
 /** Subscribe per open tab: attention needs that tab’s surface/liveness, and reading it retires its host-pushed phone alerts. */
-function StructuredAgentSessionAttention({
+const StructuredAgentSessionAttention = memo(function StructuredAgentSessionAttention({
   tab
 }: {
   tab: StructuredTab
@@ -45,7 +45,7 @@ function StructuredAgentSessionAttention({
   const owner = useAppStore((state) => structuredAgentSessionOwnerForTab(state, tab))
   const target = useMemo(() => structuredAgentSessionTargetForHost(owner), [owner])
   return target ? <StructuredAgentSessionOwnedAttention tab={tab} target={target} /> : null
-}
+})
 
 function StructuredAgentSessionOwnedAttention({
   tab,

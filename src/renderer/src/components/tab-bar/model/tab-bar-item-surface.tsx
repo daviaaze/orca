@@ -22,8 +22,7 @@ export type TabBarItemSurfaceProps = Pick<
   | 'activeSimulatorTabId'
   | 'activeTabType'
   | 'expandedPaneByTabId'
-  | 'onCloseSplitPane'
->
+> & { canCloseSplitPane: boolean }
 
 export type TabBarItemSurfaceRuntime = Pick<
   TabBarRuntimeModel,
@@ -152,7 +151,7 @@ export function renderTabBarItems({
         isChatView={isChatView}
         viewModeTabId={viewModeTabId}
         canDuplicate={item.type === 'browser' && managedBrowserCreationEnabled}
-        canCloseSplitPane={props.onCloseSplitPane !== undefined}
+        canCloseSplitPane={props.canCloseSplitPane}
         gitStatus={
           item.type === 'editor' ? resolveEditorTabGitStatus(item.data, statusByRelativePath) : null
         }

@@ -7,7 +7,7 @@ import { useTabBarRuntimeModel } from './model/use-tab-bar-runtime-model'
 import { useTabBarCreateMenuController } from './create-menu/use-tab-bar-create-menu-controller'
 import { usePluginNewFileMenuOptions } from './create-menu/use-plugin-new-file-menu-options'
 import { useTabBarItemProjection } from './model/use-tab-bar-item-projection'
-import { renderTabBarSurface } from './strip/tab-bar-surface'
+import { TabBarSurface } from './strip/tab-bar-surface'
 import { useTabBarItemActions } from './model/use-tab-bar-item-actions'
 import { useActiveClientHostedBrowserRowId } from '@/runtime/browser/client-hosting/client-hosted-browser-row-state'
 import { useEditorGroupFileDropOwner } from '../editor/file-drop/use-editor-group-file-drop-owner'
@@ -209,27 +209,27 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
     end: tabStripNavigation.tabStripOverflowState.canScrollEnd
   })
 
-  return renderTabBarSurface(
-    {
-      props,
-      runtime,
-      createMenu,
-      itemProjection,
-      strip: resolveRenderedTabStrip({
+  return (
+    <TabBarSurface
+      props={props}
+      runtime={runtime}
+      createMenu={createMenu}
+      itemProjection={itemProjection}
+      strip={resolveRenderedTabStrip({
         itemProjection,
         pinnedSortableIds,
         stripSortableIds,
         clientHostedBrowserRows
-      }),
-      tabStripNavigation,
-      tabStripDragScroll,
-      activeClientHostedBrowserRowId,
-      itemActions,
-      surfaceRef,
-      bot,
-      botGroup
-    },
-    t
+      })}
+      tabStripNavigation={tabStripNavigation}
+      tabStripDragScroll={tabStripDragScroll}
+      activeClientHostedBrowserRowId={activeClientHostedBrowserRowId}
+      itemActions={itemActions}
+      surfaceRef={surfaceRef}
+      bot={bot}
+      botGroup={botGroup}
+      t={t}
+    />
   )
 }
 
