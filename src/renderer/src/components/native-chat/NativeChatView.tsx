@@ -11,29 +11,47 @@ import { NativeChatWorkersProvider } from './native-chat-workers-context'
 export type { NativeChatViewProps } from './native-chat-view-types'
 
 export default function NativeChatView(props: NativeChatViewProps): React.JSX.Element {
-  return (
-    <NativeChatPaneFileDropSurface className="relative flex h-full min-h-0 min-w-0 w-full">
-      {props.mode === 'structured' ? (
+  if (props.mode === 'structured') {
+    const {
+      tabId,
+      groupId,
+      sessionId,
+      target,
+      agent,
+      isVisible,
+      isFocusedGroup,
+      contextMenuActions
+    } = props
+    return (
+      <NativeChatPaneFileDropSurface className="relative flex h-full min-h-0 min-w-0 w-full">
         <NativeChatTabTranscriptScope
-          key={props.sessionId}
-          tabId={props.tabId}
-          isVisible={props.isVisible}
-          sessionId={props.sessionId}
-          target={props.target}
+          key={sessionId}
+          tabId={tabId}
+          isVisible={isVisible}
+          sessionId={sessionId}
+          target={target}
         >
-          <NativeChatWorkersProvider
-            target={props.target}
-            sessionId={props.sessionId}
-            visible={props.isVisible}
-          >
-            <BotChatRoom tabId={props.tabId} sessionId={props.sessionId}>
-              <NativeChatStructuredSession {...props} />
+          <NativeChatWorkersProvider target={target} sessionId={sessionId} visible={isVisible}>
+            <BotChatRoom tabId={tabId} sessionId={sessionId}>
+              <NativeChatStructuredSession
+                tabId={tabId}
+                groupId={groupId}
+                sessionId={sessionId}
+                target={target}
+                agent={agent}
+                isVisible={isVisible}
+                isFocusedGroup={isFocusedGroup}
+                contextMenuActions={contextMenuActions}
+              />
             </BotChatRoom>
           </NativeChatWorkersProvider>
         </NativeChatTabTranscriptScope>
-      ) : (
-        <NativeChatBridgeView {...props} />
-      )}
+      </NativeChatPaneFileDropSurface>
+    )
+  }
+  return (
+    <NativeChatPaneFileDropSurface className="relative flex h-full min-h-0 min-w-0 w-full">
+      <NativeChatBridgeView {...props} />
     </NativeChatPaneFileDropSurface>
   )
 }
