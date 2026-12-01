@@ -2,7 +2,6 @@ export type TerminalWebglAutoDecision = {
   allowWebgl: boolean
   reason:
     | 'non-linux'
-    | 'linux-wayland'
     | 'linux-hardware-renderer'
     | 'linux-webgl2-unavailable'
     | 'linux-renderer-unavailable'
@@ -28,14 +27,6 @@ export function isLinuxRendererHost(
     return false
   }
   return platform.includes('Linux') || userAgent.includes('Linux')
-}
-
-function readRendererDisplayServer(): 'wayland' | 'x11' | null {
-  try {
-    return window.api.platform.get().displayServer
-  } catch {
-    return null
-  }
 }
 
 function readWebglRendererInfo(): Pick<TerminalWebglAutoDecision, 'renderer' | 'vendor'> & {
@@ -91,17 +82,9 @@ export function getTerminalWebglAutoDecision(): TerminalWebglAutoDecision {
     return cachedDecision
   }
 
-  if (readRendererDisplayServer() === 'wayland') {
-    // Linux Wayland context creation can wedge input before xterm emits recoverable context loss (#5319).
-    cachedDecision = {
-      allowWebgl: false,
-      reason: 'linux-wayland',
-      renderer: null,
-      vendor: null
-    }
-    return cachedDecision
-  }
-
+  // Wayland is not special-cased: with hardware GL the DOM renderer costs far more than WebGL (measured on
+  // Hyprland + Iris Xe: 16.5% of wall time in long tasks vs 0.6% under the same agent load). The software and
+  // missing-renderer checks below still send VMs and broken drivers to DOM. 'on'/'off' still override this.
   const rendererInfo = readWebglRendererInfo()
   if (!rendererInfo.hasWebgl2) {
     cachedDecision = {
