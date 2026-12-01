@@ -14,7 +14,18 @@ import type { TerminalController } from './use-terminal-controller'
 export function TerminalWorkspaceDialogs({
   controller
 }: {
-  controller: TerminalController
+  controller: Pick<
+    TerminalController,
+    | 'confirmNativeWindowClose'
+    | 'handleSaveDialogCancel'
+    | 'handleSaveDialogDiscard'
+    | 'handleSaveDialogSave'
+    | 'saveDialogFile'
+    | 'saveDialogFileId'
+    | 'setWindowCloseDialogOpen'
+    | 'windowCloseDialogKind'
+    | 'windowCloseDialogOpen'
+  >
 }): React.JSX.Element {
   const t = useTranslate()
   const {

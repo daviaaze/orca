@@ -8,7 +8,10 @@ const EditorPanel = lazy(() => import('../../editor/EditorPanel'))
 export function TerminalLegacyEditorSurface({
   controller
 }: {
-  controller: TerminalController
+  controller: Pick<
+    TerminalController,
+    'activeTabType' | 'renderedActiveWorktreeId' | 'worktreeFiles'
+  >
 }): React.JSX.Element | null {
   const t = useTranslate()
   const { activeTabType, renderedActiveWorktreeId, worktreeFiles } = controller

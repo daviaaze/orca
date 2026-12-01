@@ -18,7 +18,45 @@ function LiveTerminalTabBar(
 export function TerminalTitlebarTabs({
   controller
 }: {
-  controller: TerminalController
+  controller: Pick<
+    TerminalController,
+    | 'activeBrowserTabId'
+    | 'activeFileId'
+    | 'activeTabId'
+    | 'activeTabType'
+    | 'effectiveActiveLayout'
+    | 'expandedPaneByTabId'
+    | 'handleActivateBrowserTab'
+    | 'handleActivateTab'
+    | 'handleCloseAllFiles'
+    | 'handleCloseBrowserTab'
+    | 'handleCloseFile'
+    | 'handleCloseOthers'
+    | 'handleCloseTab'
+    | 'handleCloseTabsToLeft'
+    | 'handleCloseTabsToRight'
+    | 'handleDuplicateBrowserTab'
+    | 'handleNewBrowserTab'
+    | 'handleNewFile'
+    | 'handleNewSimulatorTab'
+    | 'handleNewTab'
+    | 'handleOpenEntry'
+    | 'handleTogglePaneExpand'
+    | 'makePreviewFilePermanent'
+    | 'mobileEmulatorEnabled'
+    | 'pinFile'
+    | 'renderedActiveWorktreeId'
+    | 'setActiveFile'
+    | 'setActiveTab'
+    | 'setActiveTabType'
+    | 'setTabColor'
+    | 'setTabCustomTitle'
+    | 'tabBarOrder'
+    | 'titlebarTabsTarget'
+    | 'worktreeBrowserTabs'
+    | 'worktreeClientHostedBrowserRows'
+    | 'worktreeFiles'
+  >
 }): React.JSX.Element | null {
   const {
     activeBrowserTabId,
