@@ -16,7 +16,11 @@ import type { TabBarRuntimeModel } from '../model/use-tab-bar-runtime-model'
 import type { TabBarCreateMenuController } from '../create-menu/tab-bar-create-menu-contract'
 import type { TabBarItemProjection } from '../model/use-tab-bar-item-projection'
 import type { TabBarItemActions } from '../model/use-tab-bar-item-actions'
-import { renderTabBarItems } from '../model/tab-bar-item-surface'
+import {
+  renderTabBarItems,
+  type TabBarItemSurfaceProps,
+  type TabBarItemSurfaceRuntime
+} from '../model/tab-bar-item-surface'
 import { WindowedTabStrip } from './WindowedTabStrip'
 import type { TabStripSegment } from './tab-strip-window'
 import ClientHostedBrowserTabRows from '../browser-tabs/ClientHostedBrowserTabRows'
@@ -52,40 +56,39 @@ function TabBarNewTabMenuContentHost(
   )
 }
 
-export function renderTabBarSurface(
-  {
-    props,
-    runtime,
-    createMenu,
-    itemProjection,
-    strip,
-    tabStripNavigation,
-    tabStripDragScroll,
-    activeClientHostedBrowserRowId,
-    itemActions,
-    surfaceRef,
-    bot,
-    botGroup
-  }: {
-    props: TabBarProps
-    runtime: TabBarRuntimeModel
-    createMenu: TabBarCreateMenuController
-    itemProjection: TabBarItemProjection
-    /** What renders: a pinned bot Home in its own slot, then the scrolling strip's tabs. */
-    strip: RenderedTabStrip
-    tabStripNavigation: ReturnType<typeof useTabStripOverflowNavigation>
-    tabStripDragScroll: ReturnType<typeof useTabStripDragScrollHandlers>
-    activeClientHostedBrowserRowId: string | null
-    itemActions: TabBarItemActions
-    surfaceRef: (node: HTMLDivElement | null) => void
-    /** Set in a bot's home, where the menu leads with a new chat with the bot. */
-    bot: Bot | null
-    /** Set in a group's home, where the menu leads with a new thread. */
-    botGroup: BotGroup | null
-  },
-  t: Translate = translate
-): React.JSX.Element {
-  const { worktreeId, tabStripChrome = 'default' } = props
+export function TabBarSurface({
+  props,
+  runtime,
+  createMenu,
+  itemProjection,
+  strip,
+  tabStripNavigation,
+  tabStripDragScroll,
+  activeClientHostedBrowserRowId,
+  itemActions,
+  surfaceRef,
+  bot,
+  botGroup,
+  t = translate
+}: {
+  props: TabBarProps
+  runtime: TabBarRuntimeModel
+  createMenu: TabBarCreateMenuController
+  itemProjection: TabBarItemProjection
+  /** What renders: a pinned bot Home in its own slot, then the scrolling strip's tabs. */
+  strip: RenderedTabStrip
+  tabStripNavigation: ReturnType<typeof useTabStripOverflowNavigation>
+  tabStripDragScroll: ReturnType<typeof useTabStripDragScrollHandlers>
+  activeClientHostedBrowserRowId: string | null
+  itemActions: TabBarItemActions
+  surfaceRef: (node: HTMLDivElement | null) => void
+  /** Set in a bot's home, where the menu leads with a new chat with the bot. */
+  bot: Bot | null
+  /** Set in a group's home, where the menu leads with a new thread. */
+  botGroup: BotGroup | null
+  t?: Translate
+}): React.JSX.Element {
+  const { worktreeId, tabStripChrome = 'default', groupActiveTabId = null } = props
   const { resolvedGroupId } = runtime
   const { newTabMenuOpen, setNewTabMenuOpen } = createMenu
   const { activeVisibleTabId } = itemProjection
@@ -100,14 +103,34 @@ export function renderTabBarSurface(
     tabStripNavigation
   const singleTab = orderedItems.length + clientHostedBrowserRows.length === 1
   const includeTopTabBorder = tabStripChrome !== 'floating-panel'
+  const itemProps: TabBarItemSurfaceProps = {
+    worktreeId,
+    activeTabId: props.activeTabId,
+    activeFileId: props.activeFileId,
+    activeBrowserTabId: props.activeBrowserTabId,
+    activeSimulatorTabId: props.activeSimulatorTabId,
+    activeTabType: props.activeTabType,
+    expandedPaneByTabId: props.expandedPaneByTabId,
+    canCloseSplitPane: props.onCloseSplitPane !== undefined
+  }
+  const itemRuntime: TabBarItemSurfaceRuntime = {
+    resolvedGroupId,
+    generatedTabTitlesEnabled: runtime.generatedTabTitlesEnabled,
+    unifiedTabByVisibleId: runtime.unifiedTabByVisibleId,
+    tabAgentTypesByTabId: runtime.tabAgentTypesByTabId,
+    nativeChatTabWideFallbackUnsafeTabsById: runtime.nativeChatTabWideFallbackUnsafeTabsById,
+    nativeChatTranscriptIsLocalReadable: runtime.nativeChatTranscriptIsLocalReadable,
+    managedBrowserCreationEnabled: runtime.managedBrowserCreationEnabled,
+    statusByRelativePath: runtime.statusByRelativePath
+  }
   const renderItems = (
     segments: readonly TabStripSegment[],
     itemOffset = pinnedCount
   ): React.ReactNode[] =>
     renderTabBarItems({
       items: orderedItems,
-      props,
-      runtime,
+      props: itemProps,
+      runtime: itemRuntime,
       actions: itemActions,
       dropIndicatorByVisibleId,
       includeTopTabBorder,
@@ -180,7 +203,7 @@ export function renderTabBarSurface(
                     rows={clientHostedBrowserRows}
                     worktreeId={worktreeId}
                     groupId={resolvedGroupId}
-                    groupActiveTabId={props.groupActiveTabId ?? null}
+                    groupActiveTabId={groupActiveTabId}
                     includeTopTabBorder={includeTopTabBorder}
                   />
                 ) : null}
