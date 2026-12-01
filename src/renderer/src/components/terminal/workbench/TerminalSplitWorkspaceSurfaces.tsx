@@ -19,7 +19,8 @@ export function TerminalSplitWorkspaceSurfaces({
     effectiveActiveLayout,
     effectiveParkedTerminalWorktreeIds,
     forceParkedTerminalWorktreeIds,
-    getEffectiveLayoutForWorktree,
+    groupsByWorktree,
+    layoutByWorktree,
     prewarmLeasesRef,
     measurableBackgroundWorktreeIdsRef,
     mountedWorktreeIdsRef,
@@ -45,7 +46,10 @@ export function TerminalSplitWorkspaceSurfaces({
       {workspaceSurfaces
         .filter((workspace) => mountedWorktreeIdsRef.current.has(workspace.id))
         .map((workspace) => {
-          const layout = getEffectiveLayoutForWorktree(workspace.id)
+          const layout =
+            layoutByWorktree[workspace.id] ??
+            activeGroupIdByWorktree[workspace.id] ??
+            groupsByWorktree[workspace.id]?.[0]?.id
           if (!layout) {
             return null
           }
