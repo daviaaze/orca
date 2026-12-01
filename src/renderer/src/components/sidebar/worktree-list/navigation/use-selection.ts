@@ -53,6 +53,10 @@ export function useSidebarWorktreeSelection(args: {
     }
     return { renderedWorktrees: worktrees, repoByWorktree: repoMap, uniqueWorktreeIds: ids }
   }, [renderedRows])
+  const repoByWorktreeRef = useRef(repoByWorktree)
+  useLayoutEffect(() => {
+    repoByWorktreeRef.current = repoByWorktree
+  }, [repoByWorktree])
   const renderedWorktreeIds = useReusedArrayIdentity(uniqueWorktreeIds)
   const selection = useListMultiSelection({
     items: renderedWorktrees,
@@ -93,14 +97,14 @@ export function useSidebarWorktreeSelection(args: {
         if (
           activeWorktreeId === worktree.id &&
           activeWorkspaceExecutionHostId ===
-            getWorktreeExecutionHostId(worktree, repoByWorktree.get(worktree))
+            getWorktreeExecutionHostId(worktree, repoByWorktreeRef.current.get(worktree))
         ) {
           focusActiveWorkspaceSurfaceFromSidebar(list)
         }
       }
       return selectionOnly
     },
-    [repoByWorktree, updateSelection]
+    [updateSelection]
   )
   const { selectedItems, setAllSelected } = selection
   const previousActiveRef = useRef(active)
