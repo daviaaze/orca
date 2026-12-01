@@ -7,7 +7,15 @@ const BrowserPane = lazy(() => import('../../browser-pane/assemble-chrome/browse
 export function TerminalLegacyBrowserPanes({
   controller
 }: {
-  controller: TerminalController
+  controller: Pick<
+    TerminalController,
+    | 'activeBrowserTabId'
+    | 'activeTabType'
+    | 'activeView'
+    | 'browserTabsByWorktree'
+    | 'renderedActiveWorktreeId'
+    | 'workspaceSurfaces'
+  >
 }): React.JSX.Element {
   const {
     activeBrowserTabId,

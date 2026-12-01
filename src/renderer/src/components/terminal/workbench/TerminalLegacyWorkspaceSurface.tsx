@@ -14,8 +14,23 @@ export function TerminalLegacyWorkspaceSurface({
   return (
     <>
       <TerminalLegacyTerminalPanes controller={controller} />
-      <TerminalLegacyBrowserPanes controller={controller} />
-      <TerminalLegacyEditorSurface controller={controller} />
+      <TerminalLegacyBrowserPanes
+        controller={{
+          activeBrowserTabId: controller.activeBrowserTabId,
+          activeTabType: controller.activeTabType,
+          activeView: controller.activeView,
+          browserTabsByWorktree: controller.browserTabsByWorktree,
+          renderedActiveWorktreeId: controller.renderedActiveWorktreeId,
+          workspaceSurfaces: controller.workspaceSurfaces
+        }}
+      />
+      <TerminalLegacyEditorSurface
+        controller={{
+          activeTabType: controller.activeTabType,
+          renderedActiveWorktreeId: controller.renderedActiveWorktreeId,
+          worktreeFiles: controller.worktreeFiles
+        }}
+      />
     </>
   )
 }

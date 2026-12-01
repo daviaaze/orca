@@ -44,7 +44,46 @@ export function TerminalSurface({
       data-rendered-active-worktree-id={renderedActiveWorktreeId ?? undefined}
     >
       <EditorAutosaveController />
-      <TerminalTitlebarTabs controller={controller} />
+      <TerminalTitlebarTabs
+        controller={{
+          activeBrowserTabId: controller.activeBrowserTabId,
+          activeFileId: controller.activeFileId,
+          activeTabId: controller.activeTabId,
+          activeTabType: controller.activeTabType,
+          effectiveActiveLayout: controller.effectiveActiveLayout,
+          expandedPaneByTabId: controller.expandedPaneByTabId,
+          handleActivateBrowserTab: controller.handleActivateBrowserTab,
+          handleActivateTab: controller.handleActivateTab,
+          handleCloseAllFiles: controller.handleCloseAllFiles,
+          handleCloseBrowserTab: controller.handleCloseBrowserTab,
+          handleCloseFile: controller.handleCloseFile,
+          handleCloseOthers: controller.handleCloseOthers,
+          handleCloseTab: controller.handleCloseTab,
+          handleCloseTabsToLeft: controller.handleCloseTabsToLeft,
+          handleCloseTabsToRight: controller.handleCloseTabsToRight,
+          handleDuplicateBrowserTab: controller.handleDuplicateBrowserTab,
+          handleNewBrowserTab: controller.handleNewBrowserTab,
+          handleNewFile: controller.handleNewFile,
+          handleNewSimulatorTab: controller.handleNewSimulatorTab,
+          handleNewTab: controller.handleNewTab,
+          handleOpenEntry: controller.handleOpenEntry,
+          handleTogglePaneExpand: controller.handleTogglePaneExpand,
+          makePreviewFilePermanent: controller.makePreviewFilePermanent,
+          mobileEmulatorEnabled: controller.mobileEmulatorEnabled,
+          pinFile: controller.pinFile,
+          renderedActiveWorktreeId: controller.renderedActiveWorktreeId,
+          setActiveFile: controller.setActiveFile,
+          setActiveTab: controller.setActiveTab,
+          setActiveTabType: controller.setActiveTabType,
+          setTabColor: controller.setTabColor,
+          setTabCustomTitle: controller.setTabCustomTitle,
+          tabBarOrder: controller.tabBarOrder,
+          titlebarTabsTarget: controller.titlebarTabsTarget,
+          worktreeBrowserTabs: controller.worktreeBrowserTabs,
+          worktreeClientHostedBrowserRows: controller.worktreeClientHostedBrowserRows,
+          worktreeFiles: controller.worktreeFiles
+        }}
+      />
       <TerminalSplitWorkspaceSurfaces controller={controller} />
       {(legacyEverActive || legacyActiveNow) && legacyLayoutFree ? (
         <Suspense fallback={null}>
@@ -52,7 +91,19 @@ export function TerminalSurface({
         </Suspense>
       ) : null}
       <WslHostStoppedWorkspaceNotice worktreeId={renderedActiveWorktreeId} />
-      <TerminalWorkspaceDialogs controller={controller} />
+      <TerminalWorkspaceDialogs
+        controller={{
+          confirmNativeWindowClose: controller.confirmNativeWindowClose,
+          handleSaveDialogCancel: controller.handleSaveDialogCancel,
+          handleSaveDialogDiscard: controller.handleSaveDialogDiscard,
+          handleSaveDialogSave: controller.handleSaveDialogSave,
+          saveDialogFile: controller.saveDialogFile,
+          saveDialogFileId: controller.saveDialogFileId,
+          setWindowCloseDialogOpen: controller.setWindowCloseDialogOpen,
+          windowCloseDialogKind: controller.windowCloseDialogKind,
+          windowCloseDialogOpen: controller.windowCloseDialogOpen
+        }}
+      />
     </div>
   )
 }
