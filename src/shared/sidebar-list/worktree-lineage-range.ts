@@ -27,6 +27,22 @@ export type WorktreeLineageRange = {
 
 export type WorktreeLineageSource = readonly HostScopedWorktreeKey[] | WorktreeLineageRange
 
+const childIdsByRange = new WeakMap<WorktreeLineageRange, readonly string[]>()
+
+export function getWorktreeLineageChildIds(range: WorktreeLineageRange): readonly string[] {
+  const cached = childIdsByRange.get(range)
+  if (cached) {
+    return cached
+  }
+  const ids: string[] = []
+  const end = range.index + range.length + 1
+  for (let index = range.index + 1; index < end; index = range.tree.ends[index]) {
+    ids.push(range.tree.worktrees[index].id)
+  }
+  childIdsByRange.set(range, ids)
+  return ids
+}
+
 export function isLineageRange(source: WorktreeLineageSource): source is WorktreeLineageRange {
   return 'tree' in source
 }

@@ -56,7 +56,8 @@ function CardTitle({
   props: Readonly<Record<string, unknown>>
   card: Card
 }): React.JSX.Element {
-  const { affiliateListMode } = card
+  const { affiliateListMode, setRenamingWorktreeId } = card
+  const handleBeginEditingConsumed = (): void => setRenamingWorktreeId(null)
   // Bold and the unread dot are one signal: any unread the card speaks for, its own or a hidden one.
   const rolledUpUnread = useWorktreeCardRolledUpUnread()
   return (
@@ -71,9 +72,7 @@ function CardTitle({
       onEditingChange={affiliateListMode ? undefined : card.setTitleRenaming}
       onRename={card.handleRenameTitle}
       beginEditing={!affiliateListMode && card.shouldBeginRename}
-      onBeginEditingConsumed={
-        affiliateListMode ? undefined : () => card.setRenamingWorktreeId(null)
-      }
+      onBeginEditingConsumed={affiliateListMode ? undefined : handleBeginEditingConsumed}
     />
   )
 }

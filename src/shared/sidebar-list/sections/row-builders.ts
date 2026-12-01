@@ -3,7 +3,11 @@ import type { Worktree } from '../../worktree/types'
 import { getWorktreeHostIdentity } from '../../worktree/host-qualified-identity'
 import { getFolderWorkspaceHostIdentity } from '../../folder-workspaces/folder-workspace-worktree'
 import { getWorktreeLineageGroupKey } from './group-keys'
-import { buildWorktreeLineageRanges, type WorktreeLineageSource } from '../worktree-lineage-range'
+import {
+  buildWorktreeLineageRanges,
+  getWorktreeLineageChildIds,
+  type WorktreeLineageSource
+} from '../worktree-lineage-range'
 import {
   getExpandedWorktreeOccurrences,
   type WorktreeOccurrence,
@@ -88,22 +92,9 @@ export function appendWorktreeRows(
   if (!sectionOccurrences || sectionOccurrences.length === 0) {
     return
   }
-  let childIdsByParent: Map<string, string[]> | undefined
-  for (let i = 0; i < sectionOccurrences.length; i += 1) {
-    const occurrence = sectionOccurrences[i]
-    if (occurrence.parent) {
-      childIdsByParent ??= new Map<string, string[]>()
-      const children = childIdsByParent.get(occurrence.parent.key)
-      if (children) {
-        children.push(occurrence.row.id)
-      } else {
-        childIdsByParent.set(occurrence.parent.key, [occurrence.row.id])
-      }
-    }
-  }
-  const lineageRanges = childIdsByParent ? buildWorktreeLineageRanges(plan) : undefined
+  const lineageRanges = buildWorktreeLineageRanges(plan)
   const occurrences =
-    childIdsByParent && options.collapsedGroups.size > 0
+    lineageRanges.size > 0 && options.collapsedGroups.size > 0
       ? getExpandedWorktreeOccurrences(sectionOccurrences, (worktree) =>
           options.collapsedGroups.has(getWorktreeLineageGroupKey(worktree))
         )
@@ -123,12 +114,16 @@ export function appendWorktreeRows(
     const hostIdentity = needsHostIdentity ? getWorktreeHostIdentity(worktree) : undefined
     const folderPair = hasFolderPairs ? folderPairByIdentity!.get(hostIdentity!) : undefined
     const hasChildren = occurrence.childCount > 0
+    const lineageRange = hasChildren ? lineageRanges.get(occurrence.key) : undefined
+    const lineageChildWorktreeIds = lineageRange
+      ? getWorktreeLineageChildIds(lineageRange)
+      : undefined
     if (folderPair) {
       result.push(
         buildFolderWorkspaceRow(folderPair, groupDepth, occurrence, {
           collapsedGroups,
-          childWorktreeIds: hasChildren ? childIdsByParent?.get(occurrence.key) : undefined,
-          descendantIdentities: hasChildren ? lineageRanges?.get(occurrence.key) : undefined,
+          childWorktreeIds: lineageChildWorktreeIds,
+          descendantIdentities: lineageRange,
           hostContextLabel: hasWorktreeHostLabels
             ? hostContextLabelByWorktreeIdentity!.get(hostIdentity!)
             : undefined
@@ -154,8 +149,8 @@ export function appendWorktreeRows(
         groupDepth,
         isLastLineageChild: occurrence.isLastChild,
         lineageChildCount: occurrence.childCount,
-        lineageChildWorktreeIds: childIdsByParent?.get(occurrence.key),
-        lineageDescendantIdentities: lineageRanges?.get(occurrence.key),
+        lineageChildWorktreeIds,
+        lineageDescendantIdentities: lineageRange,
         showProjectName: occurrence.showProjectName,
         hostContextLabel,
         lineageGroupKey,
