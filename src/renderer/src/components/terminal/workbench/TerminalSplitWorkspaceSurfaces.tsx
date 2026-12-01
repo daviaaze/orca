@@ -5,10 +5,31 @@ import { selectParkedEquivalentMountTabIds } from '../workspace-mounting/startup
 import { hasPendingBackgroundMounts } from '../workspace-mounting/activation-deferred-tab-admission'
 import type { TerminalController } from './use-terminal-controller'
 
+type WorkspaceSurfaceController = Pick<
+  TerminalController,
+  | 'activationDeferredMountTabIdsByWorktreeRef'
+  | 'activeGroupIdByWorktree'
+  | 'activeView'
+  | 'activityTerminalPortals'
+  | 'anyMountedWorktreeHasLayout'
+  | 'backgroundMountTabIdsByWorktreeRef'
+  | 'effectiveActiveLayout'
+  | 'effectiveParkedTerminalWorktreeIds'
+  | 'forceParkedTerminalWorktreeIds'
+  | 'groupsByWorktree'
+  | 'layoutByWorktree'
+  | 'prewarmLeasesRef'
+  | 'measurableBackgroundWorktreeIdsRef'
+  | 'mountedWorktreeIdsRef'
+  | 'renderedActiveWorktreeId'
+  | 'startupTerminalTabHold'
+  | 'workspaceSurfaces'
+>
+
 export function TerminalSplitWorkspaceSurfaces({
   controller
 }: {
-  controller: TerminalController
+  controller: WorkspaceSurfaceController
 }): React.JSX.Element | null {
   const {
     activationDeferredMountTabIdsByWorktreeRef,
@@ -20,7 +41,8 @@ export function TerminalSplitWorkspaceSurfaces({
     effectiveActiveLayout,
     effectiveParkedTerminalWorktreeIds,
     forceParkedTerminalWorktreeIds,
-    getEffectiveLayoutForWorktree,
+    groupsByWorktree,
+    layoutByWorktree,
     prewarmLeasesRef,
     measurableBackgroundWorktreeIdsRef,
     mountedWorktreeIdsRef,
@@ -48,7 +70,10 @@ export function TerminalSplitWorkspaceSurfaces({
       {workspaceSurfaces
         .filter((workspace) => mountedWorktreeIdsRef.current.has(workspace.id))
         .map((workspace) => {
-          const layout = getEffectiveLayoutForWorktree(workspace.id)
+          const layout =
+            layoutByWorktree[workspace.id] ??
+            activeGroupIdByWorktree[workspace.id] ??
+            groupsByWorktree[workspace.id]?.[0]?.id
           if (!layout) {
             return null
           }
