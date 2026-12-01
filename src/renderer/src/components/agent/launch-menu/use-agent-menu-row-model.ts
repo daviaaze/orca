@@ -60,11 +60,10 @@ export function useAgentMenuRowModel({
       unresolvedTarget
     ]
   )
-  const model: NewTabAgentMenuModel = loading
-    ? {
-        state: 'loading',
-        placeholderCount: Math.max(chatAgents.length, detectedIds?.length ?? 0, 2)
-      }
-    : { ...base, state: 'settled', rows }
+  const loadingModel: NewTabAgentMenuModel = {
+    state: 'loading',
+    placeholderCount: Math.max(chatAgents.length, detectedIds?.length ?? 0, 2)
+  }
+  const model: NewTabAgentMenuModel = loading ? loadingModel : { ...base, state: 'settled', rows }
   return { rows, model }
 }

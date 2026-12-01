@@ -82,6 +82,7 @@ export function SidebarBotsSection({
   const [importOpen, setImportOpen] = useState(false)
   const [editingGroup, setEditingGroup] = useState<BotGroup | 'new' | null>(null)
   const [pendingRenameKey, setPendingRenameKey] = useState<string | null>(null)
+  const consumeBeginRename = (): void => setPendingRenameKey(null)
   // Bots and groups share one list and one order; the folded header shows bots only.
   const savedEntries = useMemo(
     () => getHostKeyedBotSidebarEntries(bots, groups, folderWorkspaces),
@@ -330,8 +331,8 @@ export function SidebarBotsSection({
                         onOpen={onOpenBot}
                         drag={entryDrag}
                         beginRename={pendingRenameKey === entry.id}
-                        onBeginRenameConsumed={() =>
-                          setPendingRenameKey((current) => (current === entry.id ? null : current))
+                        onBeginRenameConsumed={
+                          pendingRenameKey === entry.id ? consumeBeginRename : undefined
                         }
                       />
                     )

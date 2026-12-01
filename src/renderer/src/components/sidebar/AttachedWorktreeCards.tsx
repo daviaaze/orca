@@ -58,20 +58,20 @@ export function AttachedWorktreeCards({
     () =>
       compactLine
         ? new Map(
-            roots.map((root) => [
-              root.id,
-              botLineLanes(
+            roots.map((root) => {
+              const worktrees = botLineLanes(
                 root,
                 (line) => lineageChildrenByParentIdentity.get(getWorktreeHostIdentity(line)) ?? [],
                 getWorktreeHostIdentity
               )
-            ])
+              return [root.id, { worktrees, ids: worktrees.map((line) => line.id) }]
+            })
           )
         : null,
     [compactLine, roots, lineageChildrenByParentIdentity]
   )
   const laneIdsKey = lanesByRoot
-    ? [...lanesByRoot.values()].flatMap((lanes) => lanes.map((lane) => lane.id)).join('\n')
+    ? [...lanesByRoot.values()].flatMap(({ ids }) => ids).join('\n')
     : ''
   const laneIds = useMemo(() => (laneIdsKey ? laneIdsKey.split('\n') : []), [laneIdsKey])
   const laneStatuses = useWorktreeActivityStatuses(laneIds)
@@ -83,7 +83,8 @@ export function AttachedWorktreeCards({
   ): React.JSX.Element => {
     const identity = getWorktreeHostIdentity(worktree)
     const nextAncestorIdentities = new Set([...ancestorIdentities, identity])
-    const rootLanes = lanesByRoot?.get(worktree.id)
+    const rootLane = lanesByRoot?.get(worktree.id)
+    const rootLanes = rootLane?.worktrees
     const children = lane
       ? []
       : rootLanes
@@ -118,7 +119,7 @@ export function AttachedWorktreeCards({
         contentIndent={0}
         affiliateListMode={affiliateListMode}
         lineageChildCount={children.length}
-        lineageChildWorktreeIds={rootLanes && !lane ? rootLanes.map((line) => line.id) : undefined}
+        lineageChildWorktreeIds={lane ? undefined : rootLane?.ids}
         lineageCollapsed={collapsed}
         lineageChildren={
           !collapsed && children.length > 0

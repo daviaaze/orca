@@ -25,7 +25,10 @@ export function WorktreeCardRepoChip({
   hasHoverDetails?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const hover = card ? identityIndicatorHoverHandlers({ card, hasHoverDetails }) : null
+  const detailsHoverControl = card?.detailsHoverControl
+  const hover = detailsHoverControl
+    ? identityIndicatorHoverHandlers({ card: { detailsHoverControl }, hasHoverDetails })
+    : null
   const editorOpenRef = React.useRef(false)
   const handleEditorOpenChange = (open: boolean): void => {
     editorOpenRef.current = open
@@ -126,7 +129,13 @@ export type IdentityBadgeProps = {
 }
 
 // Why: an indicator's own popup replaces the card details while hovered, then hands hover back.
-export function identityIndicatorHoverHandlers({ card, hasHoverDetails }: IdentityBadgeProps): {
+export function identityIndicatorHoverHandlers({
+  card,
+  hasHoverDetails
+}: {
+  card: Pick<WorktreeCardController, 'detailsHoverControl'>
+  hasHoverDetails: boolean
+}): {
   onPointerEnter: () => void
   onPointerLeave: (event: React.PointerEvent<HTMLSpanElement>) => void
   onFocus: () => void
