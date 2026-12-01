@@ -3,7 +3,6 @@ import { useNativeChatComposerNotice } from './controls/use-native-chat-composer
 import { useNativeChatMobileHoldNotice } from '../host-access/use-native-chat-mobile-hold-notice'
 import { forwardRef, useCallback, useState, useRef } from 'react'
 import { useNativeChatComposerInterrupt } from './submit/use-native-chat-composer-interrupt'
-import { useNativeChatContextUsageSummary } from '../usage/use-native-chat-context-usage-summary'
 import { useNativeChatDraft } from '../drafts/use-native-chat-draft'
 import { useNativeChatDraftEvents } from './editor/use-native-chat-draft-events'
 import { useNativeChatComposerRecall } from '../drafts/use-native-chat-composer-recall'
@@ -11,7 +10,7 @@ import { useNativeChatLaunchDraftAdoption } from '../drafts/use-native-chat-laun
 import { useNativeChatComposerMentions } from '../native-chat-composer-room'
 import { useNativeChatRoomSend } from '../native-chat-room-send'
 import { NativeChatComposerRoomProvider } from '../NativeChatComposerRoomProvider'
-import { NativeChatComposerDetails } from './controls/NativeChatComposerDetails'
+import { useNativeChatComposerFieldPresentation } from './editor/use-native-chat-composer-field-presentation'
 import { NativeChatComposerField } from './editor/NativeChatComposerField'
 import { useNativeChatComposerAttachments } from '../attachments/chips/use-native-chat-composer-attachments'
 import { nativeChatComposerSendState } from './submit/native-chat-composer-send-state'
@@ -223,8 +222,6 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       paneKey,
       structuredTransport
     })
-    const contextUsageSummary = useNativeChatContextUsageSummary(structuredTransport)
-
     const sendStructured = useNativeChatRoomSend(
       useNativeChatStructuredComposerSend({
         agent,
@@ -358,9 +355,16 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       flushPendingAttachments: attachments.flushPendingAttachments
     })
 
-    const workspace = { terminalTabId, structuredTransport, isWorking }
-    const workspaceFooter =
-      editSession || launchPrompt ? undefined : <NativeChatComposerDetails {...workspace} />
+    const fieldPresentation = useNativeChatComposerFieldPresentation({
+      onChoosePickerItem: goalMode.interceptPick(orcaCommands.interceptPick(completeItem)),
+      onRemoveImageAttachment: attachments.removeImageAttachment,
+      onSend: send,
+      onSteerPreview: steerChord.runPreview,
+      terminalTabId,
+      structuredTransport,
+      isWorking,
+      showWorkspaceDetails: !editSession && !launchPrompt
+    })
     return (
       <div ref={root} data-native-chat-composer-scope={draftScopeKey}>
         <NativeChatComposerRoomProvider mentions={mentions}>
@@ -393,23 +397,18 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             onKeyDown={handleKeyDown}
             onPaste={handlePasteEvent}
             pickerListboxId={picker.listboxId}
-            onChoosePickerItem={goalMode.interceptPick(orcaCommands.interceptPick(completeItem))}
             goalMode={goalMode}
             onRetrySkills={picker.retrySkills}
             onChooseMentionFile={mentions.chooseMention}
-            onRemoveImageAttachment={attachments.removeImageAttachment}
             onAttach={fileDrops.pickAttachments}
-            onSend={send}
             steerPreview={steerChord.preview}
-            onSteerPreview={steerChord.runPreview}
             onStop={interrupt}
             sessionOptionsSurface={sessionOptions.surface}
             sessionOptionsSnapshot={sessionOptions.snapshot}
-            contextUsage={contextUsageSummary}
             sessionOptionsPickerRequest={structuredTransport?.optionPickerRequest ?? null}
             agent={agent}
             launchPrompt={launchPrompt}
-            workspaceFooter={workspaceFooter}
+            {...fieldPresentation}
             {...fieldOverrides}
           />
         </NativeChatComposerRoomProvider>

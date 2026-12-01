@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import type {
   NativeChatComposerNotice,
   NativeChatComposerNoticeContent
@@ -12,12 +13,15 @@ type ComposerErrorLine = NativeChatComposerNoticeContent &
 
 /** The composer's own paste and attachment notice, after the chat's notices and the input hold. */
 export function useNativeChatComposerNotice(
-  chatNotices?: readonly NativeChatComposerNotice[],
+  inputChatNotices?: readonly NativeChatComposerNotice[],
   holdNotice?: NativeChatComposerNotice | null
 ): {
   notices: readonly NativeChatComposerNotice[]
   setNotice: (text: string | null, errorText?: string) => void
 } {
+  const chatNotices = useShallow((value: readonly NativeChatComposerNotice[] | undefined) => value)(
+    inputChatNotices
+  )
   const [notice, setNoticeContent] = useState<NativeChatComposerNoticeContent | null>(null)
   const setNotice = useCallback(
     (text: string | null, errorText?: string) =>
