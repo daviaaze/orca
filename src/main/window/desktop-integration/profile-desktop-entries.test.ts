@@ -54,13 +54,14 @@ function readEntry(dir: string, profileId: string): string {
 
 beforeEach(() => {
   vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
+  vi.stubEnv('APPIMAGE', undefined)
+  vi.stubEnv('ORCA_DESKTOP_ENTRY_EXEC', undefined)
+  vi.stubEnv('XDG_DATA_HOME', undefined)
 })
 
 afterEach(() => {
   vi.restoreAllMocks()
-  delete process.env.APPIMAGE
-  delete process.env.ORCA_DESKTOP_ENTRY_EXEC
-  delete process.env.XDG_DATA_HOME
+  vi.unstubAllEnvs()
   Reflect.deleteProperty(process, 'defaultApp')
   for (const dir of roots.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
