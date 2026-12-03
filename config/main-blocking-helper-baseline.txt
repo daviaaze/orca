@@ -842,7 +842,7 @@
 6 src/main/orca-profiles/cloud-session/profile-cloud-session-store.ts
 8 src/main/orca-profiles/orca-account-service.ts # +1 openConsole: click-time console link reads the profile index once
 1 src/main/orca-profiles/profile-account-user-id.ts
-7 src/main/orca-profiles/profile-deletion.ts # one user-confirmed profile delete: the index read and write createLocal does, plus the pending-move recovery a project transfer runs, plus the index backup refresh after the delete
+15 src/main/orca-profiles/profile-deletion.ts # fork-only one user-confirmed profile delete: durable intent journal before index mutation and identity-checked cleanup
 22 src/main/orca-profiles/profile-index-store.ts # writeRollingFileBackup replaces copyFileSync (main-sync-fs 12 -> 11); backup-fallback recovery existence check
 2 src/main/orca-profiles/profile-rename.ts # one user-triggered rename rewriting the profile index, as createLocal does
 1 src/main/orca-profiles/profile-storage-paths.ts
@@ -855,6 +855,11 @@
 2 src/main/orca-profiles/project-transfer/profile-project-transfer-migration.ts
 13 src/main/orca-profiles/project-transfer/profile-project-transfer.ts
 2 src/main/orca-profiles/storage/new-profile-state.ts
+4 src/main/orca-profiles/storage/profile-browser-storage-directories.ts # fork-only one user-confirmed profile delete: discover and validate exact browser partition ownership
+1 src/main/orca-profiles/storage/profile-deletion-index-state.ts # fork-only pending-intent recovery after asynchronous discovery; no synchronous scan when no journal exists
+10 src/main/orca-profiles/storage/profile-deletion-intent.ts # fork-only one user-confirmed delete or pending-intent recovery: durable journal publication and validated replay
+3 src/main/orca-profiles/storage/profile-deletion-paths.ts # fork-only one user-confirmed delete or pending-intent recovery: no-follow store-local identity checks
+25 src/main/orca-profiles/storage/profile-deletion-recovery.ts # fork-only pending-intent recovery or confirmed delete: preserve journal and fsync ordering until both indexes relinquish ownership
 3 src/main/orca-profiles/storage/profile-legacy-state-import.ts
 1 src/main/orca-profiles/storage/profile-tombstone-sweep.ts # one startup sweep reads the index once to find crash-left delete tombstones
 4 src/main/orcad/account-launch/orcad-account-services.ts
@@ -1349,7 +1354,7 @@
 1 src/main/startup/main-process-ipc-bootstrap.ts
 2 src/main/startup/main-process-observers.ts
 1 src/main/startup/main-process-preflight-failure.ts
-24 src/main/startup/main-process-preflight.ts # cold explicit profile selection/recovery runs once under the store lock before Store opens
+21 src/main/startup/main-process-preflight.ts # pre-ready store admission only; profile selection and deletion discovery run after readiness under the store lock
 13 src/main/startup/main-process-ready-foundation.ts
 2 src/main/startup/main-process-ready-runtime.ts
 4 src/main/startup/main-process-ready.ts
