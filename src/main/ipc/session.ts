@@ -192,7 +192,13 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
   // `view`: the window's view record of the workspaces main owns (main-owned layouts).
   ipcMain.handle(
     'session:patch',
-    (_event, args: WorkspaceSessionPatch, hostId?: string | null, view?: unknown, owner?: unknown) => {
+    (
+      _event,
+      args: WorkspaceSessionPatch,
+      hostId?: string | null,
+      view?: unknown,
+      owner?: unknown
+    ) => {
       assertWindowSessionOwner(store, owner)
       patchWindowSession(() => args, hostId, undefined, null, parseWindowViewRecord(view))
     }

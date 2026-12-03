@@ -19,7 +19,8 @@ export const uiStateAndMenuCommandsApi = {
   get: () => ipcRenderer.invoke('ui:get'),
   set: (args) => invokeProfileSessionWrite('ui:set', args),
   setWithAck: (args) => invokeProfileSessionWrite('ui:set', args),
-  patchActivityMarks: (patch, live) => invokeProfileSessionWrite('ui:patchActivityMarks', patch, live),
+  patchActivityMarks: (patch, live) =>
+    invokeProfileSessionWrite('ui:patchActivityMarks', patch, live),
   recordFeatureInteraction: (id) => ipcRenderer.invoke('ui:recordFeatureInteraction', id),
   onStateChanged: (callback: (ui: PersistedUIState) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, ui: PersistedUIState): void => callback(ui)

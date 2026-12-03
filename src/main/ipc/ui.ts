@@ -83,14 +83,17 @@ export function registerUIHandlers(
   })
 
   // The window's Activity marks go per key, so a paired device's change to another key is never overwritten.
-  ipcMain.handle('ui:patchActivityMarks', (_event, patch: ActivityMarkPatch, live?: unknown, owner?: unknown) => {
-    assertWindowSessionOwner(store, owner)
-    if (!isWslMoveWindowWriteHeld()) {
-      const liveKeys =
-        Array.isArray(live) && live.every((key) => typeof key === 'string') ? live : undefined
-      activityMarkRegistryFor(store).apply(patch, liveKeys)
+  ipcMain.handle(
+    'ui:patchActivityMarks',
+    (_event, patch: ActivityMarkPatch, live?: unknown, owner?: unknown) => {
+      assertWindowSessionOwner(store, owner)
+      if (!isWslMoveWindowWriteHeld()) {
+        const liveKeys =
+          Array.isArray(live) && live.every((key) => typeof key === 'string') ? live : undefined
+        activityMarkRegistryFor(store).apply(patch, liveKeys)
+      }
     }
-  })
+  )
 
   ipcMain.handle('ui:recordFeatureInteraction', (_event, id: unknown) => {
     if (!isFeatureInteractionId(id)) {

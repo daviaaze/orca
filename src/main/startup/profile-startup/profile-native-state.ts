@@ -19,6 +19,7 @@ export async function prepareProfileNativeState(
     initSshHostKeyStoreFile(profile.dataFile)
     initOrcadHeldFenceTokenFile(profile.dataFile)
     setDefaultWslDistroOverride(settings.terminalWindowsWslDistro ?? null)
+    // Index publication cleared the old membership; bind B's sealed capabilities before admission reopens.
     initializeActiveTeamProfile(userDataPath, profile.profile)(session)
   }
 }

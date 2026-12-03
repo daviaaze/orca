@@ -45,7 +45,7 @@ import {
   trackRetiringProfileStore
 } from '../../orca-profiles/project-transfer/profile-project-move-intent'
 import { assertManagedProfileSelection } from '../../orca-profiles/managed-policy/managed-policy-state'
-import { initializeTeamCapabilities } from '../../orca-profiles/cloud-auth/initialize-team-capabilities'
+import { isBackgroundLaunch } from '../../window/activation/foreground-activation-policy'
 
 export type SwapActiveProfileOptions = {
   /** Must not set quitting/shutdown state; this process stays alive. */
@@ -105,6 +105,7 @@ async function doSwap(newProfileId: string, options: SwapActiveProfileOptions): 
       deferProfileBindings: true,
       runtime: 'desktop',
       initializeHomeWorkspace: !state.isServeMode,
+      onboardingAgentSurfaceLaunch: isBackgroundLaunch() ? 'background' : 'interactive',
       storageAuthority: state.isServeMode ? 'runtime' : 'desktop',
       onPersistenceFailure: reportProfileStateWriteFailure,
       onPersistenceSaveDelayChanged: reportProfileStateSaveDelay,
@@ -188,10 +189,6 @@ async function doSwap(newProfileId: string, options: SwapActiveProfileOptions): 
     storeReady = true
     browserCutover?.publish()
     browserReady = true
-    // Managed auth stays fenced until destination membership and offline-grace capabilities are known.
-    await withinProfilePersistenceDeadline(() =>
-      initializeTeamCapabilities(userDataPath, incoming.profile)
-    )
     applyNativeState()
   } catch (error) {
     if (!committed) {

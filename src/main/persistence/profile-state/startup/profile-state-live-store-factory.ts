@@ -60,6 +60,7 @@ export async function createLiveProfileStateStore(
     if (skipLayoutOwnerLoadRepairs) {
       console.error('[persistence] Skipping layout repairs at load until the profile copy succeeds')
     }
+    signal?.throwIfAborted()
     const initialAuthorityState = initial.takeParsedState
       ? { authority, takeParsedState: () => parsed }
       : { authority, serializedState }

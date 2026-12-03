@@ -59,11 +59,16 @@ it.each([undefined, { name: 'Named local profile' }])(
       }
     })
     const handlers = new Map<string, IpcHandleListener>()
-    registerOrcaProfileActionHandlers(store, account, {}, {
-      handle: (channel, listener) => {
-        handlers.set(channel, listener)
+    registerOrcaProfileActionHandlers(
+      store,
+      account,
+      {},
+      {
+        handle: (channel, listener) => {
+          handlers.set(channel, listener)
+        }
       }
-    })
+    )
     const create = handlers.get('orcaProfiles:createLocal')
     if (!create) {
       throw new Error('Local profile creation is unavailable')

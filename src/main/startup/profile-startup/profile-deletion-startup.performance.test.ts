@@ -7,6 +7,7 @@ import { removeTreeSync } from '../../../shared/file-write/windows-transient-loc
 import { createDefaultLocalOrcaProfile } from '../../../shared/orca-profiles/orca-profiles'
 import * as intents from '../../orca-profiles/storage/profile-deletion-intent'
 import * as recovery from '../../orca-profiles/storage/profile-deletion-recovery'
+import * as projectMoves from '../../orca-profiles/project-transfer/profile-project-move-intent'
 import * as backups from '../../orca-profiles/storage/profile-index-backup-recovery'
 import * as paths from '../../orca-profiles/storage/profile-deletion-paths'
 import { sweepDeletedProfileTombstones } from '../../orca-profiles/storage/profile-tombstone-sweep'
@@ -32,9 +33,10 @@ afterEach(() => {
   removeTreeSync(directory)
 })
 
-it('fork profile-deletion startup regression: an ordinary launch performs no synchronous recovery work', async () => {
+it('fork profile recovery startup regression: an ordinary launch performs no synchronous recovery work', async () => {
   const journalReads = vi.spyOn(intents, 'readProfileDeletionIntents')
   const deletionReplays = vi.spyOn(recovery, 'recoverPendingProfileDeletions')
+  const projectReplays = vi.spyOn(projectMoves, 'recoverPendingProfileProjectMoves')
   const backupReads = vi.spyOn(backups, 'recoverableBackupProfiles')
   const synchronousPathProbes = vi.spyOn(paths, 'profileDeletionPathInfo')
 
@@ -43,6 +45,7 @@ it('fork profile-deletion startup regression: an ordinary launch performs no syn
 
   expect(journalReads).toHaveBeenCalledTimes(0)
   expect(deletionReplays).toHaveBeenCalledTimes(0)
+  expect(projectReplays).toHaveBeenCalledTimes(0)
   expect(backupReads).toHaveBeenCalledTimes(0)
   expect(synchronousPathProbes).toHaveBeenCalledTimes(0)
 })

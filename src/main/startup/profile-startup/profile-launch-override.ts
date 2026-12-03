@@ -1,10 +1,14 @@
+import { readdir } from 'node:fs/promises'
 import {
   ensureActiveOrcaProfile,
   readProfileIndexAsync,
   setActiveOrcaProfile,
   type ActiveOrcaProfileState
 } from '../../orca-profiles/profile-index-store'
-import { getOrcaProfileIndexPath } from '../../orca-profiles/profile-storage-paths'
+import {
+  getOrcaProfileIndexPath,
+  getOrcaProfileMoveIntentDirectory
+} from '../../orca-profiles/profile-storage-paths'
 import { recoverPendingProfileProjectMoves } from '../../orca-profiles/project-transfer/profile-project-move-intent'
 import { initializeProfileDeletionIndexState } from '../../orca-profiles/storage/profile-deletion-index-state'
 import { readRequestedOrcaProfileId } from './profile-launch-request'
@@ -32,8 +36,22 @@ export async function applyProfileLaunchOverride(
       throw new Error(`Unknown --orca-profile: ${requestedProfileId}`)
     }
   }
+  let hasPendingProjectMoves = requestedProfileId !== undefined
+  if (!hasPendingProjectMoves) {
+    try {
+      hasPendingProjectMoves = (
+        await readdir(getOrcaProfileMoveIntentDirectory(userDataPath))
+      ).some((name) => name.endsWith('.json'))
+    } catch (error) {
+      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
+        throw error
+      }
+    }
+  }
   try {
-    recoverPendingProfileProjectMoves(userDataPath, requestedProfileId ?? index?.activeProfileId)
+    if (hasPendingProjectMoves) {
+      recoverPendingProfileProjectMoves(userDataPath, requestedProfileId ?? index?.activeProfileId)
+    }
   } catch (error) {
     if (requestedProfileId === undefined) {
       throw error

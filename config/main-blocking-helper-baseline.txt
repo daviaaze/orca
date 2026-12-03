@@ -1095,6 +1095,7 @@
 1 src/main/runtime/agent-session/environment/structured-agent-account-home.ts
 1 src/main/runtime/agent-session/environment/structured-agent-profile-default-env.ts # reads the small profile index once per structured omp session launch (user-initiated); not a hot path
 2 src/main/runtime/agent-session/environment/structured-session-child-env.ts
+1 src/main/runtime/agent-session/installation/runtime-structured-agent-host.ts # one user-initiated structured OMP session launch: resolve its active named-profile environment
 3 src/main/runtime/agent-session/installation/structured-agent-runtime-registrations.ts # claudeStructuredLaunchPart now names claudeOwnServerNames (one config lookup per launch with host servers)
 1 src/main/runtime/agent-session/installation/structured-agent-session-host-assembly.ts
 1 src/main/runtime/agent-session/installation/structured-agent-session-runtime.ts
@@ -1335,7 +1336,7 @@
 1 src/main/startup/main-process-ipc-bootstrap.ts
 2 src/main/startup/main-process-observers.ts
 1 src/main/startup/main-process-preflight-failure.ts
-24 src/main/startup/main-process-preflight.ts # +1: one-shot at process entry, consent builds only: must read Orca's folders before this process writes into them
+22 src/main/startup/main-process-preflight.ts # +1: one-shot at process entry, consent builds only: must read Orca's folders before this process writes into them
 13 src/main/startup/main-process-ready-foundation.ts
 2 src/main/startup/main-process-ready-runtime.ts
 4 src/main/startup/main-process-ready.ts
@@ -1348,7 +1349,7 @@
 1 src/main/startup/plugin-startup/main-process-plugin-rpc.ts
 3 src/main/startup/plugin-startup/main-process-plugins.ts
 2 src/main/startup/profile-startup/desktop-profile-instance-lock.ts
-4 src/main/startup/profile-startup/profile-launch-override.ts # fork-only cold owner selection: deletion validation only after async discovery finds a pending intent; explicit requests recover before selection
+4 src/main/startup/profile-startup/profile-launch-override.ts # fork-only only for explicit --orca-profile or asynchronously discovered pending intents: recover the cold owner before selection
 5 src/main/startup/profile-startup/profile-state-recovery-preflight.ts
 2 src/main/startup/profile-startup/single-instance-lock.ts
 4 src/main/startup/profile-startup/swap-active-profile.ts # one-shot, user-triggered profile switch: recover interrupted transfers before the destination store opens
