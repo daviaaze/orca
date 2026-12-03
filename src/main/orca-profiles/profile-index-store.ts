@@ -27,7 +27,10 @@ import {
   hasOrcaProfileStateDatabase,
   getProfileUserDataPath
 } from './profile-storage-paths'
-import { recoverableBackupProfiles } from './storage/profile-index-backup-recovery'
+import {
+  recoverableBackupProfiles,
+  recoverableBackupProfilesAsync
+} from './storage/profile-index-backup-recovery'
 import { copyLegacyStateToProfile } from './storage/profile-legacy-state-import'
 import { supersedeCloudConnectAttempts } from './cloud-auth/profile-cloud-connect-attempts'
 import { observeActiveTeamProfile } from './cloud-auth/active-team-capabilities'
@@ -38,7 +41,11 @@ import {
   withoutPendingProfileDeletions,
   readProfileDeletionIntents
 } from './storage/profile-deletion-intent'
-import { assertProfileDeletionIndexPaths } from './storage/profile-deletion-paths'
+import { normalizeProfileIndex } from './profile-index-decoding'
+import {
+  cachedProfileDeletionIntents,
+  initializeProfileDeletionIndexState
+} from './storage/profile-deletion-index-state'
 
 export type ActiveOrcaProfileState = {
   index: OrcaProfileIndex
@@ -46,54 +53,6 @@ export type ActiveOrcaProfileState = {
   dataFile: string
   stateDatabaseFile: string
   profileDirectory: string
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function isProfileSummary(value: unknown): value is OrcaProfileSummary {
-  if (!isObject(value)) {
-    return false
-  }
-  const avatar = value.avatar
-  const cloud = value.cloud
-  return (
-    typeof value.id === 'string' &&
-    // Index IDs become path segments; reject traversal outside the profile directory.
-    /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(value.id) &&
-    typeof value.name === 'string' &&
-    value.name.length > 0 &&
-    (value.kind === 'local' || value.kind === 'cloud-linked') &&
-    typeof value.createdAt === 'number' &&
-    typeof value.updatedAt === 'number' &&
-    typeof value.lastOpenedAt === 'number' &&
-    isObject(avatar) &&
-    avatar.kind === 'initials' &&
-    typeof avatar.initials === 'string' &&
-    avatar.color === 'neutral' &&
-    (cloud === undefined || isObject(cloud))
-  )
-}
-
-function normalizeProfileIndex(raw: unknown): OrcaProfileIndex | null {
-  if (!isObject(raw) || !Array.isArray(raw.profiles)) {
-    return null
-  }
-  const profiles = raw.profiles.filter(isProfileSummary)
-  const activeProfileId =
-    typeof raw.activeProfileId === 'string' &&
-    profiles.some((profile) => profile.id === raw.activeProfileId)
-      ? raw.activeProfileId
-      : profiles[0]?.id
-  if (!activeProfileId) {
-    return null
-  }
-  return {
-    schemaVersion: ORCA_PROFILE_INDEX_SCHEMA_VERSION,
-    activeProfileId,
-    profiles
-  }
 }
 
 function sanitizeProfileName(value: unknown): string {
@@ -114,7 +73,8 @@ export function readProfileIndex(
   options: { includePendingDeletions?: boolean } = {}
 ): OrcaProfileIndex | null {
   const userDataPath = dirname(indexPath)
-  const intents = readProfileDeletionIntents(userDataPath)
+  const intents =
+    cachedProfileDeletionIntents(userDataPath) ?? readProfileDeletionIntents(userDataPath)
   let index = readProfileIndexFile(indexPath)
   if (!index) {
     const backup = readProfileIndexFile(`${indexPath}.bak`)
@@ -138,16 +98,33 @@ export async function readPublishedProfileIndex(
   return normalizeProfileIndex(JSON.parse(await readFile(indexPath, 'utf-8')))
 }
 
-export async function readProfileIndexAsync(indexPath: string): Promise<OrcaProfileIndex | null> {
+export async function readProfileIndexAsync(
+  indexPath: string,
+  options: { includePendingDeletions?: boolean } = {}
+): Promise<OrcaProfileIndex | null> {
+  const userDataPath = dirname(indexPath)
+  await initializeProfileDeletionIndexState(userDataPath)
+  const intents = cachedProfileDeletionIntents(userDataPath) ?? []
   for (const path of [indexPath, `${indexPath}.bak`]) {
+    let index: OrcaProfileIndex | null
     try {
-      const index = normalizeProfileIndex(JSON.parse(await readFile(path, 'utf8')))
-      if (index) {
-        return index
-      }
+      index = normalizeProfileIndex(JSON.parse(await readFile(path, 'utf8')))
     } catch {
-      // The backup has the same recovery role as in the synchronous startup reader.
+      continue
     }
+    if (!index) {
+      continue
+    }
+    const recovered =
+      path === indexPath
+        ? index
+        : normalizeProfileIndex({
+            activeProfileId: index.activeProfileId,
+            profiles: await recoverableBackupProfilesAsync(index.profiles, userDataPath, intents)
+          })
+    return !recovered || options.includePendingDeletions || intents.length === 0
+      ? recovered
+      : withoutPendingProfileDeletions(recovered, intents)
   }
   return null
 }
@@ -161,7 +138,6 @@ function readExistingProfileIndex(indexPath: string): OrcaProfileIndex | null {
 }
 
 export function writeProfileIndex(indexPath: string, index: OrcaProfileIndex): void {
-  assertProfileDeletionIndexPaths(dirname(indexPath), indexPath)
   mkdirSync(dirname(indexPath), { recursive: true })
   // Never replace the recovery backup with a corrupt primary index.
   if (existsSync(indexPath) && readProfileIndexFile(indexPath)) {

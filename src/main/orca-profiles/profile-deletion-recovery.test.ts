@@ -99,6 +99,11 @@ describe('durable profile deletion', () => {
       if (corruptPrimary) {
         fs.writeFileSync(getOrcaProfileIndexPath(directory), '{ corrupt')
       }
+      expect(
+        (await profiles.readProfileIndexAsync(getOrcaProfileIndexPath(directory)))?.profiles.map(
+          (profile) => profile.id
+        )
+      ).not.toContain(profileId)
 
       await sweepDeletedProfileTombstones(directory)
       await sweepDeletedProfileTombstones(directory)

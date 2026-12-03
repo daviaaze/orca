@@ -187,10 +187,7 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
     setImmediate(createTray)
     if (!state.isServeMode) {
       setImmediate(() => {
-        logStartupMilestone('profile-desktop-entries-sync-start')
-        void syncProfileDesktopEntries(getProfileUserDataPath()).then(() =>
-          logStartupMilestone('profile-desktop-entries-sync-done')
-        )
+        void syncProfileDesktopEntries(getProfileUserDataPath())
       })
     }
   })

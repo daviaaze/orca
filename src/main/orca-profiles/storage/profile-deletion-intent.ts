@@ -18,6 +18,10 @@ import {
   profileDeletionPathInfo,
   type ProfileDeletionDirectoryIdentity
 } from './profile-deletion-paths'
+import {
+  cachedProfileDeletionIntents,
+  rememberProfileDeletionIntents
+} from './profile-deletion-index-state'
 
 const PROFILE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/
 const DIGEST = /^[a-f0-9]{64}$/
@@ -96,7 +100,10 @@ export function persistProfileDeletionIntent(
   intent: ProfileDeletionIntent
 ): void {
   assertDeletableProfileId(intent.profileId)
-  const contents = JSON.stringify(parseIntent(intent, intent.profileId))
+  const validated = parseIntent(intent, intent.profileId)
+  const contents = JSON.stringify(validated)
+  const intents =
+    cachedProfileDeletionIntents(userDataPath) ?? readProfileDeletionIntents(userDataPath)
   if (Buffer.byteLength(contents, 'utf8') > MAX_INTENT_BYTES) {
     throw new Error('orca_profile_delete_invalid_intent')
   }
@@ -117,6 +124,7 @@ export function persistProfileDeletionIntent(
     fsyncFileSync(temporaryPath)
     renameSync(temporaryPath, path)
     bestEffortFsyncDirectorySync(directory)
+    rememberProfileDeletionIntents(userDataPath, [...intents, validated])
   } finally {
     rmSync(temporaryPath, { force: true })
   }
@@ -126,6 +134,7 @@ export function readProfileDeletionIntents(userDataPath: string): ProfileDeletio
   const directory = profileDeletionIntentDirectory(userDataPath)
   const info = profileDeletionPathInfo(userDataPath, directory)
   if (!info) {
+    rememberProfileDeletionIntents(userDataPath, [])
     return []
   }
   if (!info.isDirectory()) {
@@ -146,6 +155,7 @@ export function readProfileDeletionIntents(userDataPath: string): ProfileDeletio
     const parsed: unknown = JSON.parse(readFileSync(path, 'utf8'))
     intents.push(parseIntent(parsed, profileId))
   }
+  rememberProfileDeletionIntents(userDataPath, intents)
   return intents
 }
 
@@ -155,14 +165,17 @@ export function removeProfileDeletionIntent(
 ): void {
   const directory = profileDeletionIntentDirectory(userDataPath)
   const path = join(directory, `${intent.profileId}.json`)
-  const current = readProfileDeletionIntents(userDataPath).find(
-    (entry) => entry.profileId === intent.profileId
-  )
+  const intents = readProfileDeletionIntents(userDataPath)
+  const current = intents.find((entry) => entry.profileId === intent.profileId)
   if (!current || JSON.stringify(current) !== JSON.stringify(intent)) {
     throw new Error('orca_profile_delete_intent_changed')
   }
   rmSync(path)
   bestEffortFsyncDirectorySync(directory)
+  rememberProfileDeletionIntents(
+    userDataPath,
+    intents.filter((entry) => entry.profileId !== intent.profileId)
+  )
 }
 
 function parseIdentity(value: unknown): ProfileDeletionDirectoryIdentity | null {

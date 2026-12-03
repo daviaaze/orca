@@ -33,12 +33,12 @@ afterEach(() => {
 
 it.each(['equals', 'separate'])(
   'commits the explicitly requested profile with %s syntax',
-  (syntax) => {
+  async (syntax) => {
     process.argv.push(
       ...(syntax === 'equals' ? [`--orca-profile=${destination}`] : ['--orca-profile', destination])
     )
 
-    applyProfileLaunchOverride(directory)
+    await applyProfileLaunchOverride(directory)
 
     expect(getOrcaProfileListState(directory).activeProfileId).toBe(destination)
   }
@@ -53,23 +53,23 @@ it.each([
   ['--orca-profile=local-default', '--orca-profile=deleted-profile']
 ])(
   'refuses an explicit invalid request without changing the active profile: %j',
-  (...arguments_) => {
+  async (...arguments_) => {
     process.argv.push(...arguments_)
 
-    expect(() => applyProfileLaunchOverride(directory)).toThrow('orca-profile')
+    await expect(applyProfileLaunchOverride(directory)).rejects.toThrow('orca-profile')
     expect(getOrcaProfileListState(directory).activeProfileId).toBe('local-default')
   }
 )
 
-it('does not interpret document arguments after the option terminator as a profile request', () => {
+it('does not interpret document arguments after the option terminator as a profile request', async () => {
   process.argv.push('--', `--orca-profile=${destination}`)
 
-  applyProfileLaunchOverride(directory)
+  await applyProfileLaunchOverride(directory)
 
   expect(getOrcaProfileListState(directory).activeProfileId).toBe('local-default')
 })
 
-it('recovers the requested profile before committing it and refuses an unrecoverable move', () => {
+it('recovers the requested profile before committing it and refuses an unrecoverable move', async () => {
   const other = createLocalOrcaProfile({ name: 'C' }, directory).profile.id
   const id = randomUUID()
   const hash = hashProfileStatePayload('{}')
@@ -89,7 +89,7 @@ it('recovers the requested profile before committing it and refuses an unrecover
   })
   process.argv.push(`--orca-profile=${destination}`)
 
-  expect(() => applyProfileLaunchOverride(directory)).toThrow(
+  await expect(applyProfileLaunchOverride(directory)).rejects.toThrow(
     'no longer has two SQLite participants'
   )
   expect(getOrcaProfileListState(directory).activeProfileId).toBe('local-default')

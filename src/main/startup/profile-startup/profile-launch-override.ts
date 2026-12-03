@@ -1,32 +1,40 @@
 import {
-  getOrcaProfileListState,
-  setActiveOrcaProfile
+  ensureActiveOrcaProfile,
+  readProfileIndexAsync,
+  setActiveOrcaProfile,
+  type ActiveOrcaProfileState
 } from '../../orca-profiles/profile-index-store'
+import { getOrcaProfileIndexPath } from '../../orca-profiles/profile-storage-paths'
 import { recoverPendingProfileProjectMoves } from '../../orca-profiles/project-transfer/profile-project-move-intent'
+import { initializeProfileDeletionIndexState } from '../../orca-profiles/storage/profile-deletion-index-state'
 import { readRequestedOrcaProfileId } from './profile-launch-request'
 
 /** Called under the store lock, before any profile store opens. */
-export function applyProfileLaunchOverride(
+export async function applyProfileLaunchOverride(
   userDataPath: string,
   argv: readonly string[] = process.argv
-): string | undefined {
+): Promise<ActiveOrcaProfileState> {
+  await initializeProfileDeletionIndexState(userDataPath)
   const requestedProfileId = readRequestedOrcaProfileId(argv)
-  if (requestedProfileId === undefined) {
-    return undefined
-  }
-  const { activeProfileId, profiles } = getOrcaProfileListState(userDataPath)
-  if (!profiles.some((profile) => profile.id === requestedProfileId)) {
+  const index = await readProfileIndexAsync(getOrcaProfileIndexPath(userDataPath))
+  if (
+    requestedProfileId !== undefined &&
+    !index?.profiles.some((profile) => profile.id === requestedProfileId)
+  ) {
     throw new Error(`Unknown --orca-profile: ${requestedProfileId}`)
   }
   try {
-    recoverPendingProfileProjectMoves(userDataPath, requestedProfileId)
+    recoverPendingProfileProjectMoves(userDataPath, requestedProfileId ?? index?.activeProfileId)
   } catch (error) {
+    if (requestedProfileId === undefined) {
+      throw error
+    }
     throw new Error(`Cannot open --orca-profile=${requestedProfileId}: ${String(error)}`, {
       cause: error
     })
   }
-  if (requestedProfileId !== activeProfileId) {
+  if (requestedProfileId !== undefined && requestedProfileId !== index?.activeProfileId) {
     setActiveOrcaProfile(requestedProfileId, userDataPath)
   }
-  return requestedProfileId
+  return ensureActiveOrcaProfile(userDataPath)
 }
