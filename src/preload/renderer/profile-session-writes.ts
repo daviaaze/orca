@@ -1,9 +1,9 @@
 import { ipcRenderer } from 'electron'
-import type { ProfileSessionOwner } from '../../shared/orca-profiles/profile-session-owner'
+import type { RendererProfileSessionContext } from '../../shared/orca-profiles/profile-session-owner'
 import { ProfileSessionWriteBarrier } from './profile-session-write-barrier'
 
 // Captured before any hydration reads; profile-list IPC cannot relabel an old document's snapshots.
-export const rendererProfileSessionOwner: ProfileSessionOwner =
+export const rendererProfileSessionOwner: RendererProfileSessionContext =
   ipcRenderer.sendSync('session:owner')
 const barrier = new ProfileSessionWriteBarrier()
 

@@ -8,6 +8,11 @@ import { getOrcaProfileIndexPath } from '../../orca-profiles/profile-storage-pat
 import { recoverPendingProfileProjectMoves } from '../../orca-profiles/project-transfer/profile-project-move-intent'
 import { initializeProfileDeletionIndexState } from '../../orca-profiles/storage/profile-deletion-index-state'
 import { readRequestedOrcaProfileId } from './profile-launch-request'
+import {
+  assertManagedProfileSelection,
+  initializeManagedPolicy,
+  isManagedPolicyInitialized
+} from '../../orca-profiles/managed-policy/managed-policy-state'
 
 /** Called under the store lock, before any profile store opens. */
 export async function applyProfileLaunchOverride(
@@ -17,11 +22,15 @@ export async function applyProfileLaunchOverride(
   await initializeProfileDeletionIndexState(userDataPath)
   const requestedProfileId = readRequestedOrcaProfileId(argv)
   const index = await readProfileIndexAsync(getOrcaProfileIndexPath(userDataPath))
-  if (
-    requestedProfileId !== undefined &&
-    !index?.profiles.some((profile) => profile.id === requestedProfileId)
-  ) {
-    throw new Error(`Unknown --orca-profile: ${requestedProfileId}`)
+  if (requestedProfileId !== undefined) {
+    if (!isManagedPolicyInitialized()) {
+      await initializeManagedPolicy()
+    }
+    const target = index?.profiles.find((profile) => profile.id === requestedProfileId)
+    assertManagedProfileSelection(target)
+    if (!target) {
+      throw new Error(`Unknown --orca-profile: ${requestedProfileId}`)
+    }
   }
   try {
     recoverPendingProfileProjectMoves(userDataPath, requestedProfileId ?? index?.activeProfileId)

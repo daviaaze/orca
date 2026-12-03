@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
@@ -7,18 +7,27 @@ import { installFakeAppEnvironment } from '../../../../config/scripts/test-runti
 import {
   createLocalOrcaProfile,
   ensureActiveOrcaProfile,
-  getOrcaProfileListState
+  getOrcaProfileListState,
+  loadOrCreateProfileIndex,
+  writeProfileIndex
 } from '../../orca-profiles/profile-index-store'
 import { persistProfileProjectMoveIntent } from '../../orca-profiles/project-transfer/profile-project-move-intent'
 import { profileProjectMoveIntentPath } from '../../orca-profiles/project-transfer/profile-project-move-record'
 import { hashProfileStatePayload } from '../../persistence/profile-state/documents/profile-state-document-validation'
 import { applyProfileLaunchOverride } from './profile-launch-override'
+import type { OrcaProfileSummary } from '../../../shared/orca-profiles/orca-profiles'
+import { getOrcaProfileIndexPath } from '../../orca-profiles/profile-storage-paths'
+import {
+  resetManagedPolicyStateForTests,
+  setManagedPolicyStateForTests
+} from '../../orca-profiles/managed-policy/managed-policy-state'
 
 let directory = ''
 let destination = ''
 const originalArgv = process.argv
 
 beforeEach(() => {
+  setManagedPolicyStateForTests({ status: 'none' })
   directory = mkdtempSync(join(tmpdir(), 'orca-profile-launch-'))
   installFakeAppEnvironment({ getPath: () => directory })
   ensureActiveOrcaProfile(directory)
@@ -27,6 +36,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  resetManagedPolicyStateForTests()
   process.argv = originalArgv
   rmSync(directory, { recursive: true, force: true })
 })
@@ -94,4 +104,45 @@ it('recovers the requested profile before committing it and refuses an unrecover
   )
   expect(getOrcaProfileListState(directory).activeProfileId).toBe('local-default')
   expect(existsSync(profileProjectMoveIntentPath(directory, id))).toBe(true)
+})
+
+it.each(['missing', 'local', 'cloud-linked-without-identity'])(
+  'refuses an ineligible managed cold request without changing the index: %s',
+  async (kind) => {
+    const current = loadOrCreateProfileIndex(directory)
+    if (kind === 'cloud-linked-without-identity') {
+      const profiles: OrcaProfileSummary[] = current.profiles.map((profile) =>
+        profile.id === destination ? { ...profile, kind: 'cloud-linked' } : profile
+      )
+      writeProfileIndex(getOrcaProfileIndexPath(directory), { ...current, profiles })
+    }
+    setManagedPolicyStateForTests({
+      status: 'active',
+      policy: { requireSignIn: true, offlineGraceHours: 72, source: 'dev-override' }
+    })
+    const indexPath = getOrcaProfileIndexPath(directory)
+    const before = readFileSync(indexPath, 'utf8')
+    process.argv.push(`--orca-profile=${kind === 'missing' ? 'missing-profile' : destination}`)
+
+    await expect(applyProfileLaunchOverride(directory)).rejects.toThrow(
+      'local_profile_disabled_by_managed_policy'
+    )
+    expect(readFileSync(indexPath, 'utf8')).toBe(before)
+  }
+)
+
+it('keeps local cold selection usable under a telemetry-only managed policy', async () => {
+  setManagedPolicyStateForTests({
+    status: 'active',
+    policy: {
+      requireSignIn: false,
+      disableTelemetry: true,
+      offlineGraceHours: 72,
+      source: 'dev-override'
+    }
+  })
+
+  await applyProfileLaunchOverride(directory, ['orca', `--orca-profile=${destination}`])
+
+  expect(getOrcaProfileListState(directory).activeProfileId).toBe(destination)
 })

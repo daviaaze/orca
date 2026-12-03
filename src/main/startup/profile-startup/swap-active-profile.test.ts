@@ -30,6 +30,11 @@ import * as projectState from '../../orca-profiles/project-transfer/profile-proj
 import { transferOrcaProfileProject } from '../../orca-profiles/project-transfer/profile-project-transfer'
 import { readPendingProfileProjectMoveIntents } from '../../orca-profiles/project-transfer/profile-project-move-record'
 import { runExclusiveProfileStoreOperation } from './profile-store-exclusion'
+import type { OrcaProfileSummary } from '../../../shared/orca-profiles/orca-profiles'
+import {
+  resetManagedPolicyStateForTests,
+  setManagedPolicyStateForTests
+} from '../../orca-profiles/managed-policy/managed-policy-state'
 const pauseBrowserProfileOperations = browserOperations.pauseBrowserProfileOperations
 const browserLifecycle = vi.hoisted(() => ({
   prepare: vi.fn<() => Promise<void>>(),
@@ -130,6 +135,7 @@ let browserFence: browserOperations.BrowserProfileOperationBarrier | undefined
 let destination = ''
 
 function initializeFixture(): void {
+  setManagedPolicyStateForTests({ status: 'none' })
   browserLifecycle.prepare.mockReset().mockResolvedValue()
   browserLifecycle.restore.mockReset().mockResolvedValue()
   browserLifecycle.publish.mockReset()
@@ -169,6 +175,7 @@ beforeEach(initializeFixture)
 
 afterEach(async () => {
   vi.restoreAllMocks()
+  resetManagedPolicyStateForTests()
   browserFence?.resume()
   profileOperations.pauseProfileOperations().resume()
   await closeTestStores()
@@ -649,3 +656,29 @@ it('requires the actual published index, not a readable backup, before reopening
   )
   expect(connector.resume).not.toHaveBeenCalled()
 })
+
+it.each(['missing', 'local', 'cloud-linked-without-identity'])(
+  'refuses an ineligible managed switch target without changing durable ownership: %s',
+  async (kind) => {
+    const current = index.loadOrCreateProfileIndex(directory)
+    if (kind === 'cloud-linked-without-identity') {
+      const profiles: OrcaProfileSummary[] = current.profiles.map((profile) =>
+        profile.id === destination ? { ...profile, kind: 'cloud-linked' } : profile
+      )
+      index.writeProfileIndex(getOrcaProfileIndexPath(directory), { ...current, profiles })
+    }
+    setManagedPolicyStateForTests({
+      status: 'active',
+      policy: { requireSignIn: true, offlineGraceHours: 72, source: 'dev-override' }
+    })
+    const indexPath = getOrcaProfileIndexPath(directory)
+    const before = readFileSync(indexPath, 'utf8')
+
+    await expect(
+      swapActiveProfile(kind === 'missing' ? 'missing-profile' : destination)
+    ).rejects.toThrow('local_profile_disabled_by_managed_policy')
+
+    expect(readFileSync(indexPath, 'utf8')).toBe(before)
+    expect(mainProcessState.activeOrcaProfile?.profile.id).toBe(current.activeProfileId)
+  }
+)

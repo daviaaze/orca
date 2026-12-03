@@ -44,6 +44,8 @@ import {
   recoverPendingProfileProjectMoves,
   trackRetiringProfileStore
 } from '../../orca-profiles/project-transfer/profile-project-move-intent'
+import { assertManagedProfileSelection } from '../../orca-profiles/managed-policy/managed-policy-state'
+import { initializeTeamCapabilities } from '../../orca-profiles/cloud-auth/initialize-team-capabilities'
 
 export type SwapActiveProfileOptions = {
   /** Must not set quitting/shutdown state; this process stays alive. */
@@ -75,6 +77,7 @@ async function doSwap(newProfileId: string, options: SwapActiveProfileOptions): 
     return
   }
   const target = profiles.find((profile) => profile.id === newProfileId)
+  assertManagedProfileSelection(target)
   if (!target) {
     throw new Error(`[profile-swap] unknown target profile: ${newProfileId}`)
   }
@@ -185,6 +188,10 @@ async function doSwap(newProfileId: string, options: SwapActiveProfileOptions): 
     storeReady = true
     browserCutover?.publish()
     browserReady = true
+    // Managed auth stays fenced until destination membership and offline-grace capabilities are known.
+    await withinProfilePersistenceDeadline(() =>
+      initializeTeamCapabilities(userDataPath, incoming.profile)
+    )
     applyNativeState()
   } catch (error) {
     if (!committed) {

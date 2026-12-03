@@ -11,9 +11,11 @@ import {
 } from '../../../shared/orca-profiles/orca-profiles'
 import { prepareAndInvokeAppRestart } from '../../renderer/restart/renderer-restart-wiring'
 import { awaitBeforeUnloadCheckpoint } from '../../renderer/renderer-runtime'
+import { rendererProfileSessionOwner } from '../../renderer/profile-session-writes'
 
 export const orcaProfilesApi = {
-  initialManagedDevice: process.argv.includes('--orca-managed-device'),
+  initialManagedDevice:
+    rendererProfileSessionOwner.managedDevice || process.argv.includes('--orca-managed-device'),
   list: () => ipcRenderer.invoke('orcaProfiles:list'),
   authStatus: () => ipcRenderer.invoke('orcaProfiles:authStatus'),
   onAuthStatusChanged: (callback: () => void): (() => void) => {

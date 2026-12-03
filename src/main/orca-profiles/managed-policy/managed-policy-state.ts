@@ -3,6 +3,7 @@ import type {
   OrcaManagedPolicyLoadState
 } from '../../../shared/orca-profiles/orca-managed-policy'
 import { loadManagedPolicy } from './managed-policy-reader'
+import type { OrcaProfileSummary } from '../../../shared/orca-profiles/orca-profiles'
 
 let currentState: OrcaManagedPolicyLoadState = { status: 'none' }
 let initialized = false
@@ -42,6 +43,16 @@ export function isSignInRequiredByManagedPolicy(): boolean {
     currentState.status === 'invalid' ||
     (currentState.status === 'active' && currentState.policy.requireSignIn)
   )
+}
+
+/** Ordinary managed startup may hold a local profile at sign-in; explicit selections may not. */
+export function assertManagedProfileSelection(profile: OrcaProfileSummary | undefined): void {
+  if (
+    isSignInRequiredByManagedPolicy() &&
+    (!profile || profile.kind === 'local' || !profile.cloud)
+  ) {
+    throw new Error('local_profile_disabled_by_managed_policy')
+  }
 }
 
 export function isManagedPolicyInitialized(): boolean {

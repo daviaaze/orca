@@ -43,11 +43,12 @@ import {
 } from '../../shared/workspace-session/workspace-session-entries-patch'
 import { assertWindowSessionOwner } from '../persistence/profile-session-owner'
 import { reloadCommittedProfileWindow } from '../startup/profile-startup/profile-window-navigation'
+import { isDeviceManaged } from '../orca-profiles/managed-policy/managed-policy-state'
 
 export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeService): void {
   ipcMain.on('session:owner', (event) => {
     const owner = store.getProfileSessionOwner()
-    event.returnValue = owner
+    event.returnValue = { ...owner, managedDevice: isDeviceManaged() }
     // A preload may run during the drain, then finish startup after the proxy commits.
     event.sender.once('dom-ready', () => {
       const live = store.getProfileSessionOwner()

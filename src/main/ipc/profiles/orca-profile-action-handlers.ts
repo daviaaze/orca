@@ -170,12 +170,6 @@ export function registerOrcaProfileActionHandlers(
       if (profileId === current.activeProfileId) {
         return { status: 'already-active' }
       }
-      if (isSignInRequiredByManagedPolicy()) {
-        const target = current.profiles.find((profile) => profile.id === profileId)
-        if (!target || target.kind === 'local' || !target.cloud) {
-          throw new Error('local_profile_disabled_by_managed_policy')
-        }
-      }
       // Live cutover owns its flush and fences; relaunch hooks would mark this process as quitting.
       await swapActiveProfile(profileId)
       return { status: 'switched' }
