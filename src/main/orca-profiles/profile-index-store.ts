@@ -114,6 +114,20 @@ export async function readPublishedProfileIndex(
   return normalizeProfileIndex(JSON.parse(await readFile(indexPath, 'utf-8')))
 }
 
+export async function readProfileIndexAsync(indexPath: string): Promise<OrcaProfileIndex | null> {
+  for (const path of [indexPath, `${indexPath}.bak`]) {
+    try {
+      const index = normalizeProfileIndex(JSON.parse(await readFile(path, 'utf8')))
+      if (index) {
+        return index
+      }
+    } catch {
+      // The backup has the same recovery role as in the synchronous startup reader.
+    }
+  }
+  return null
+}
+
 function readExistingProfileIndex(indexPath: string): OrcaProfileIndex | null {
   const index = readProfileIndex(indexPath)
   if (!index && (existsSync(indexPath) || existsSync(`${indexPath}.bak`))) {

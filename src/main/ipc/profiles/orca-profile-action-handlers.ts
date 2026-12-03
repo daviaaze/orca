@@ -153,7 +153,7 @@ export function registerOrcaProfileActionHandlers(
     (_event, args?: CreateLocalOrcaProfileArgs): CreateLocalOrcaProfileResult => {
       const result = createLocalOrcaProfile(args)
       initializeNewOrcaProfileState(result.profile.id, store.getSettings().telemetry)
-      syncProfileDesktopEntries(result.profiles, getProfileUserDataPath())
+      void syncProfileDesktopEntries(getProfileUserDataPath())
       return result
     }
   )

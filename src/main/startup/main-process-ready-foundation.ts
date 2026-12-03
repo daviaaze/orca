@@ -13,7 +13,7 @@ import {
   browserManager
 } from '../browser/guest-lifecycle/manager/browser-manager'
 import { browserSiteDisplayController } from '../browser/site-settings/display/browser-site-display-controller'
-import { resolveActiveOrcaProfileForStartup } from './profile-startup/profile-launch-override'
+import { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
 import { initializeTeamCapabilities } from '../orca-profiles/cloud-auth/initialize-team-capabilities'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
@@ -139,7 +139,7 @@ export async function initializeReadyFoundation(): Promise<void> {
     state.managedWslCliReconciliationReady = Promise.resolve()
     state.managedWslCliStartupBarrierReady = Promise.resolve()
   }
-  const profile = resolveActiveOrcaProfileForStartup({ syncDesktopEntries: !state.isServeMode })
+  const profile = ensureActiveOrcaProfile(getProfileUserDataPath())
   state.activeOrcaProfile = profile
   await initializeTeamCapabilities(getProfileUserDataPath(), profile.profile)
   // Read durable browser hosting ID before window argv stamps it or renderer and lease ownership diverge.

@@ -24,6 +24,8 @@ import { registerMainProcessIpcHandlers } from './startup/main-process-ipc-boots
 import { initializeMainProcessReady } from './startup/main-process-ready'
 import { installMainProcessQuitHandlers } from './startup/quit/main-process-quit'
 import { shouldActivateDesktopForSecondInstance } from './startup/profile-startup/single-instance-lock'
+import { createProfileLaunchActivation } from './startup/profile-startup/profile-launch-activation'
+import { swapActiveProfile } from './startup/profile-startup/swap-active-profile'
 import type { DeepLink } from './startup/deep-link-state'
 import { resolveOsOpenedDocuments } from './startup/open-routing/os-opened-documents'
 import {
@@ -83,6 +85,21 @@ function focusExistingWindow(request: DesktopActivationRequest = {}): void {
 
 const requestDesktopHandoff = createDesktopHandoff({
   drainArguments: () => desktopHandoffArguments(state)
+})
+
+const profileLaunchReady = Promise.withResolvers<boolean>()
+const requestSecondInstanceActivation = createProfileLaunchActivation({
+  whenReady: () => profileLaunchReady.promise,
+  switchProfile: async (profileId) => {
+    const outgoingProfileId = state.activeOrcaProfile?.profile.id
+    await swapActiveProfile(profileId)
+    if (profileId !== outgoingProfileId) {
+      // Reload has started; only the new renderer may consume this launch's documents.
+      state.osDocumentOpenListenerReady = false
+    }
+  },
+  activate: requestDesktopActivation,
+  onFailure: (error) => console.error('[profile-launch] Refused desktop launch:', error)
 })
 
 function publishDeepLink(link: DeepLink): void {
@@ -161,9 +178,19 @@ const preflightReady =
   !runAgentHooksUninstallPreflight() &&
   runMainProcessPreflight({
     focusExistingWindow,
-    requestDesktopActivation
+    requestDesktopActivation: (argv = []) => {
+      if (!shouldActivateDesktopForSecondInstance(argv) || isOrcadSidecarLaunch()) {
+        requestDesktopActivation(argv)
+        return
+      }
+      requestSecondInstanceActivation(argv)
+    }
   }) &&
   ensureWindowsRendererRuntimeFiles(state.isServeMode)
+
+if (!preflightReady) {
+  profileLaunchReady.resolve(false)
+}
 
 // Skip userData writes after losing the single-instance lock.
 if (preflightReady) {
@@ -217,7 +244,9 @@ if (preflightReady) {
         openMainWindow,
         handleMacAppActivation
       })
+      profileLaunchReady.resolve(true)
     } catch (error) {
+      profileLaunchReady.resolve(false)
       const detail = error instanceof Error ? error.message : String(error)
       const message =
         formatProfileStateStartupFailure(error) ?? `Orca could not finish starting: ${detail}`
