@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { dirname } from 'node:path'
 import { writeRollingFileBackup } from '../filesystem/rolling-file-backup'
@@ -104,6 +105,20 @@ function readProfileIndexFile(indexPath: string): OrcaProfileIndex | null {
 export function readProfileIndex(indexPath: string): OrcaProfileIndex | null {
   // Recover from backup rather than orphan other profiles by resetting a corrupt index.
   return readProfileIndexFile(indexPath) ?? readProfileIndexFile(`${indexPath}.bak`)
+}
+
+export async function readProfileIndexAsync(indexPath: string): Promise<OrcaProfileIndex | null> {
+  for (const path of [indexPath, `${indexPath}.bak`]) {
+    try {
+      const index = normalizeProfileIndex(JSON.parse(await readFile(path, 'utf8')))
+      if (index) {
+        return index
+      }
+    } catch {
+      // The backup has the same recovery role as in the synchronous startup reader.
+    }
+  }
+  return null
 }
 
 function readExistingProfileIndex(indexPath: string): OrcaProfileIndex | null {

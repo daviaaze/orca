@@ -67,6 +67,7 @@ import '../orca-profiles/profile-index-store'
 // oxfmt-ignore
 import { getProfileUserDataPath, initOrcaProfilePaths } from '../orca-profiles/profile-storage-paths'
 import { recoverPendingProfileProjectMoves } from '../orca-profiles/project-transfer/profile-project-move-intent'
+import { applyProfileLaunchOverride } from './profile-startup/profile-launch-override'
 import { initStatsPath } from '../stats/collector'
 import { registerDocPreviewSchemePrivileges } from '../browser/document-preview/doc-preview-protocol'
 import { PRIVILEGED_CUSTOM_SCHEMES } from './chromium-policy/privileged-custom-schemes'
@@ -291,12 +292,14 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
     appVersion: app.getVersion()
   })
   initOrcaProfilePaths()
-  // Recover cross-profile moves before Store opens either profile so no reader sees half-committed ownership.
+  // Recover the requested owner before committing its selection or opening any profile store.
   const profileUserDataPath = getProfileUserDataPath()
-  recoverPendingProfileProjectMoves(
-    profileUserDataPath,
-    getActiveProfileStateLocation(profileUserDataPath)?.profileId
-  )
+  if (applyProfileLaunchOverride(profileUserDataPath) === undefined) {
+    recoverPendingProfileProjectMoves(
+      profileUserDataPath,
+      getActiveProfileStateLocation(profileUserDataPath)?.profileId
+    )
+  }
   // Capture stats/usage paths before app naming can shift userData.
   initStatsPath()
   captureBackendBootstrap()
