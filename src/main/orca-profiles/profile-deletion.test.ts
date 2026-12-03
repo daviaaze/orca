@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { removeTreeSync } from '../../shared/file-write/windows-transient-lock-removal'
 import {
   DEFAULT_LOCAL_ORCA_PROFILE_ID,
+  getOrcaProfileBrowserDefaultPartition,
   type OrcaProfileSummary
 } from '../../shared/orca-profiles/orca-profiles'
 import { deleteOrcaProfile } from './profile-deletion'
@@ -46,14 +47,15 @@ describe('deleteOrcaProfile', () => {
   it('removes the profile, its directory and its browser storage, and nothing of another profile', async () => {
     const work = createProfileWithData('Work')
     const side = createProfileWithData('Side')
-    const browserStorage = join(userDataPath, 'Partitions', 'orca-profile-work-browser-default')
+    const browserStorage = join(
+      userDataPath,
+      'Partitions',
+      getOrcaProfileBrowserDefaultPartition(work).slice('persist:'.length)
+    )
     mkdirSync(browserStorage, { recursive: true })
     writeFileSync(join(browserStorage, 'Cookies'), 'cookie')
 
-    const result = await deleteOrcaProfile(work, {
-      userDataPath,
-      listBrowserStorageDirectories: async () => [browserStorage]
-    })
+    const result = await deleteOrcaProfile(work, { userDataPath })
 
     const remaining = [DEFAULT_LOCAL_ORCA_PROFILE_ID, side]
     expect(result.profiles.map((profile) => profile.id)).toEqual(remaining)
@@ -109,22 +111,6 @@ describe('deleteOrcaProfile', () => {
         true
       )
     }
-  })
-
-  it('keeps the profile when its directory cannot be moved away', async () => {
-    const work = createProfileWithData('Work')
-    const directory = getOrcaProfileDirectory(work, userDataPath)
-    vi.spyOn(Date, 'now').mockReturnValue(1234)
-    // A non-empty directory already at the retired path makes the rename fail on every platform.
-    mkdirSync(`${directory}.deleted-1234`)
-    writeFileSync(join(`${directory}.deleted-1234`, 'occupied'), '')
-
-    await expect(deleteOrcaProfile(work, { userDataPath })).rejects.toThrow()
-
-    expect(loadOrCreateProfileIndex(userDataPath).profiles.map((profile) => profile.id)).toContain(
-      work
-    )
-    expect(readFileSync(join(directory, 'marker.txt'), 'utf8')).toBe('Work')
   })
 
   it('drops the deleted profile from the index backup so it cannot come back', async () => {

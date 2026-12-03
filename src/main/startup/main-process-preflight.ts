@@ -301,7 +301,7 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
       getActiveProfileStateLocation(profileUserDataPath)?.profileId
     )
   }
-  // Finish deletes cut short between their rename and remove; best-effort, never blocks startup.
+  // Replay journaled deletes without admitting their quarantined profiles to another switch.
   void sweepDeletedProfileTombstones(profileUserDataPath)
   // Capture stats/usage paths before app naming can shift userData.
   initStatsPath()

@@ -7,7 +7,6 @@ import type {
 import { deleteOrcaProfile } from '../../orca-profiles/profile-deletion'
 import { renameOrcaProfile } from '../../orca-profiles/profile-rename'
 import { orcaProfilesOpenedThisRun } from '../../orca-profiles/profiles-opened-this-run'
-import { listOrcaProfileBrowserStorageDirectories } from '../../orca-profiles/storage/profile-browser-storage-directories'
 import { runExclusiveProfileStoreOperation } from '../../startup/profile-startup/profile-store-exclusion'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { profileIdFromArgs } from './orca-profile-id-arg'
@@ -24,8 +23,7 @@ export function registerOrcaProfileEditHandlers(ipc: IpcHandleRegistrar = ipcMai
       // A switch in flight could make this profile the active one before its files are gone.
       return runExclusiveProfileStoreOperation(() =>
         deleteOrcaProfile(profileId, {
-          openedThisRunProfileIds: orcaProfilesOpenedThisRun(),
-          listBrowserStorageDirectories: listOrcaProfileBrowserStorageDirectories
+          openedThisRunProfileIds: orcaProfilesOpenedThisRun()
         })
       )
     }

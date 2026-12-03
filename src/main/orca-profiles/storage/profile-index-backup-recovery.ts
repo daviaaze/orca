@@ -1,9 +1,10 @@
-import { existsSync } from 'node:fs'
 import {
   DEFAULT_LOCAL_ORCA_PROFILE_ID,
   type OrcaProfileSummary
 } from '../../../shared/orca-profiles/orca-profiles'
 import { getOrcaProfileDirectory } from '../profile-storage-paths'
+import { profileDeletionDirectoryIdentity } from './profile-deletion-paths'
+import type { ProfileDeletionIntent } from './profile-deletion-intent'
 
 /**
  * The profiles a backup index may bring back when the primary index is unreadable. The backup is
@@ -13,11 +14,16 @@ import { getOrcaProfileDirectory } from '../profile-storage-paths'
  */
 export function recoverableBackupProfiles(
   profiles: readonly OrcaProfileSummary[],
-  userDataPath: string
+  userDataPath: string,
+  intents: readonly ProfileDeletionIntent[] = []
 ): OrcaProfileSummary[] {
   return profiles.filter(
     (profile) =>
       profile.id === DEFAULT_LOCAL_ORCA_PROFILE_ID ||
-      existsSync(getOrcaProfileDirectory(profile.id, userDataPath))
+      intents.some((intent) => intent.profileId === profile.id) ||
+      profileDeletionDirectoryIdentity(
+        userDataPath,
+        getOrcaProfileDirectory(profile.id, userDataPath)
+      ) !== null
   )
 }

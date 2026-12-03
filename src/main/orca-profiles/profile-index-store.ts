@@ -34,6 +34,11 @@ import { observeActiveTeamProfile } from './cloud-auth/active-team-capabilities'
 import { profileStateJsonExportPaths } from '../persistence/profile-state/legacy-json/profile-state-export-path'
 import { hasProfileStateAuthorityMarker } from '../persistence/profile-state/database/profile-state-authority-marker'
 import { profileStateDatabaseBackups } from '../persistence/profile-state/backup/profile-state-backup-path'
+import {
+  withoutPendingProfileDeletions,
+  readProfileDeletionIntents
+} from './storage/profile-deletion-intent'
+import { assertProfileDeletionIndexPaths } from './storage/profile-deletion-paths'
 
 export type ActiveOrcaProfileState = {
   index: OrcaProfileIndex
@@ -104,20 +109,26 @@ function readProfileIndexFile(indexPath: string): OrcaProfileIndex | null {
   }
 }
 
-export function readProfileIndex(indexPath: string): OrcaProfileIndex | null {
-  const primary = readProfileIndexFile(indexPath)
-  if (primary) {
-    return primary
-  }
-  // Recover from backup rather than orphan other profiles by resetting a corrupt index.
-  const backup = readProfileIndexFile(`${indexPath}.bak`)
-  return (
-    backup &&
-    normalizeProfileIndex({
+export function readProfileIndex(
+  indexPath: string,
+  options: { includePendingDeletions?: boolean } = {}
+): OrcaProfileIndex | null {
+  const userDataPath = dirname(indexPath)
+  const intents = readProfileDeletionIntents(userDataPath)
+  let index = readProfileIndexFile(indexPath)
+  if (!index) {
+    const backup = readProfileIndexFile(`${indexPath}.bak`)
+    if (!backup) {
+      return null
+    }
+    index = normalizeProfileIndex({
       activeProfileId: backup.activeProfileId,
-      profiles: recoverableBackupProfiles(backup.profiles, dirname(indexPath))
+      profiles: recoverableBackupProfiles(backup.profiles, userDataPath, intents)
     })
-  )
+  }
+  return !index || options.includePendingDeletions || intents.length === 0
+    ? index
+    : withoutPendingProfileDeletions(index, intents)
 }
 
 /** A live cutover needs the published owner, never startup recovery from a backup or a new index. */
@@ -150,6 +161,7 @@ function readExistingProfileIndex(indexPath: string): OrcaProfileIndex | null {
 }
 
 export function writeProfileIndex(indexPath: string, index: OrcaProfileIndex): void {
+  assertProfileDeletionIndexPaths(dirname(indexPath), indexPath)
   mkdirSync(dirname(indexPath), { recursive: true })
   // Never replace the recovery backup with a corrupt primary index.
   if (existsSync(indexPath) && readProfileIndexFile(indexPath)) {
