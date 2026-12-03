@@ -1,102 +1,113 @@
-import { rename, rm } from 'node:fs/promises'
-import type {
-  OrcaProfileListState,
-  OrcaProfileSummary
-} from '../../shared/orca-profiles/orca-profiles'
+import { randomUUID } from 'node:crypto'
+import { basename } from 'node:path'
+import type { OrcaProfileListState } from '../../shared/orca-profiles/orca-profiles'
 import { orcaProfileDeleteBlockedReason } from '../../shared/orca-profiles/orca-profile-edits'
-import { writeRollingFileBackup } from '../filesystem/rolling-file-backup'
-import { loadOrCreateProfileIndex, writeProfileIndex } from './profile-index-store'
+import { loadOrCreateProfileIndex } from './profile-index-store'
 import {
   getOrcaProfileDirectory,
   getOrcaProfileIndexPath,
   getProfileUserDataPath
 } from './profile-storage-paths'
+import { orcaProfilesOpenedThisRun } from './profiles-opened-this-run'
 import { recoverPendingProfileProjectMoves } from './project-transfer/profile-project-move-intent'
+import {
+  listOrcaProfileBrowserStorageDirectories,
+  assertProfileBrowserPartitionsUnclaimed
+} from './storage/profile-browser-storage-directories'
+import {
+  assertDeletableProfileId,
+  persistProfileDeletionIntent,
+  profileDeletionDigest,
+  readProfileDeletionIntents,
+  type ProfileDeletionIntent
+} from './storage/profile-deletion-intent'
+import {
+  assertProfileDeletionDirectoryIdentity,
+  assertProfileDeletionIndexPaths,
+  profileDeletionDirectoryIdentity
+} from './storage/profile-deletion-paths'
+import { finishProfileDeletion } from './storage/profile-deletion-recovery'
 
 export type DeleteOrcaProfileOptions = {
   userDataPath?: string
   openedThisRunProfileIds?: readonly string[]
-  /** Folders outside the profile directory that only this profile owns; removed once the profile is gone. */
-  listBrowserStorageDirectories?: (profileId: string, profileDirectory: string) => Promise<string[]>
 }
 
-/**
- * Removes a profile and the data Orca keeps for it. Project folders and worktrees are not touched,
- * and terminals of the profile that still run in the daemon are not stopped: nothing attributes a
- * daemon session to a profile yet.
- */
+/** Project folders, worktrees and unattributed daemon terminals are never removed. */
 export async function deleteOrcaProfile(
   profileId: string,
   options: DeleteOrcaProfileOptions = {}
 ): Promise<OrcaProfileListState> {
+  assertDeletableProfileId(profileId)
   const userDataPath = options.userDataPath ?? getProfileUserDataPath()
-  const profileDirectory = getOrcaProfileDirectory(profileId, userDataPath)
-  // Read before the profile's files go: its route partitions are only named in them.
-  const browserStorageDirectories =
-    (await options.listBrowserStorageDirectories?.(profileId, profileDirectory)) ?? []
-
-  // No await from the index read to its write: another handler's create or switch between them
-  // would be lost or would hand this delete the active profile.
+  assertProfileDeletionIndexPaths(userDataPath, getOrcaProfileIndexPath(userDataPath))
+  const opened = options.openedThisRunProfileIds ?? []
+  const pending = readProfileDeletionIntents(userDataPath).find(
+    (intent) => intent.profileId === profileId
+  )
+  if (pending) {
+    await finishProfileDeletion(userDataPath, pending, opened)
+    const { activeProfileId, profiles } = loadOrCreateProfileIndex(userDataPath)
+    return { activeProfileId, profiles }
+  }
   const index = loadOrCreateProfileIndex(userDataPath)
   const profile = index.profiles.find((candidate) => candidate.id === profileId)
   if (!profile) {
     throw new Error('unknown_orca_profile')
   }
-  const blockedReason = orcaProfileDeleteBlockedReason(
-    profile,
-    index.activeProfileId,
-    options.openedThisRunProfileIds ?? []
-  )
-  if (blockedReason) {
-    throw new Error(`orca_profile_delete_blocked_${blockedReason}`)
+  const reason = orcaProfileDeleteBlockedReason(profile, index.activeProfileId, [
+    ...opened,
+    ...orcaProfilesOpenedThisRun()
+  ])
+  if (reason) {
+    throw new Error(`orca_profile_delete_blocked_${reason}`)
   }
-  // A project move cut short settles while both of its profiles still exist; one that cannot refuses the delete.
+  // A rejected move recovery must leave index ownership and deletion intent untouched.
   recoverPendingProfileProjectMoves(userDataPath, profileId)
-  const profiles = index.profiles.filter((candidate) => candidate.id !== profileId)
-  const indexPath = getOrcaProfileIndexPath(userDataPath)
-  writeProfileIndex(indexPath, { ...index, profiles })
-  // writeProfileIndex backed up the index it replaced, which still lists this profile. Refresh the
-  // backup so recovery never brings the deleted profile back; the existence check in recovery is the fallback.
-  try {
-    writeRollingFileBackup(indexPath, `${indexPath}.bak`)
-  } catch (error) {
-    console.warn('[orca-profiles] Could not refresh the index backup after a delete:', error)
-  }
-
-  // One rename takes the whole directory or none of it, so a locked file cannot leave half a profile behind.
-  const retiredDirectory = `${profileDirectory}.deleted-${Date.now()}`
-  const leftovers = [...browserStorageDirectories]
-  try {
-    await rename(profileDirectory, retiredDirectory)
-    leftovers.push(retiredDirectory)
-  } catch (error) {
-    // ENOENT: a profile that was never opened has no directory.
-    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
-      restoreProfileToIndex(profile, userDataPath)
-      throw error
-    }
-  }
-  await Promise.all(
-    leftovers.map((directory) =>
-      rm(directory, { recursive: true, force: true }).catch((error) => {
-        console.warn(
-          `[orca-profiles] Deleted profile left ${directory} behind:`,
-          error instanceof Error ? error.message : String(error)
-        )
-      })
-    )
+  const profileDirectory = getOrcaProfileDirectory(profileId, userDataPath)
+  const directoryIdentity = profileDeletionDirectoryIdentity(userDataPath, profileDirectory)
+  const directories = await listOrcaProfileBrowserStorageDirectories(
+    profileId,
+    profileDirectory,
+    userDataPath
   )
-  return { activeProfileId: index.activeProfileId, profiles }
-}
-
-function restoreProfileToIndex(profile: OrcaProfileSummary, userDataPath: string): void {
-  // Re-read: a profile created while the rename was pending must survive the restore.
-  const current = loadOrCreateProfileIndex(userDataPath)
-  if (current.profiles.some((candidate) => candidate.id === profile.id)) {
-    return
+  // Discovery yields: never overwrite an intervening create, rename, sign-in or switch.
+  const latest = loadOrCreateProfileIndex(userDataPath)
+  const current = latest.profiles.find((candidate) => candidate.id === profileId)
+  if (!current) {
+    throw new Error('unknown_orca_profile')
   }
-  writeProfileIndex(getOrcaProfileIndexPath(userDataPath), {
-    ...current,
-    profiles: [...current.profiles, profile]
-  })
+  const blocked = orcaProfileDeleteBlockedReason(current, latest.activeProfileId, [
+    ...opened,
+    ...orcaProfilesOpenedThisRun()
+  ])
+  if (blocked) {
+    throw new Error(`orca_profile_delete_blocked_${blocked}`)
+  }
+  if (profileDeletionDigest(current) !== profileDeletionDigest(profile)) {
+    throw new Error('orca_profile_delete_profile_changed')
+  }
+  assertProfileDeletionDirectoryIdentity(userDataPath, profileDirectory, directoryIdentity)
+  assertProfileBrowserPartitionsUnclaimed(
+    userDataPath,
+    profileId,
+    directories.map((path) => basename(path)),
+    latest.profiles
+  )
+  const intent: ProfileDeletionIntent = {
+    version: 1,
+    profileId,
+    profileDigest: profileDeletionDigest(current),
+    createdAt: current.createdAt,
+    retiredSuffix: `${Date.now()}-${randomUUID()}`,
+    directoryIdentity,
+    partitions: directories.map((path) => ({
+      name: basename(path),
+      identity: profileDeletionDirectoryIdentity(userDataPath, path)
+    }))
+  }
+  persistProfileDeletionIntent(userDataPath, intent)
+  await finishProfileDeletion(userDataPath, intent, opened)
+  const { activeProfileId, profiles } = loadOrCreateProfileIndex(userDataPath)
+  return { activeProfileId, profiles }
 }
