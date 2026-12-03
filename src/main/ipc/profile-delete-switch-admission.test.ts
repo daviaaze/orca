@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import { ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -67,7 +67,9 @@ it('lets a queued deletion wait for switch cutover without joining that switch d
       }
     })
     await entered.promise
-    deletion = Promise.resolve(Reflect.apply(listener, undefined, [undefined, { profileId }]))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the delete handler never reads the invoke event.
+    const event = {} as IpcMainInvokeEvent
+    deletion = Promise.resolve(listener(event, { profileId }))
     const deleteOutcome = deletion.then(
       () => 'deleted',
       (error: unknown) => (error instanceof Error ? error.message : 'unknown')
