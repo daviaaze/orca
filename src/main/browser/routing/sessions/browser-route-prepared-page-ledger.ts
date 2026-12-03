@@ -102,6 +102,10 @@ export class BrowserRoutePreparedPageLedger {
     return owned.filter((page) => this.beginRetirement(page))
   }
 
+  beginAllRetirements(): BrowserRoutePageAuthority[] {
+    return [...this.active.values()].filter((page) => this.beginRetirement(page))
+  }
+
   completeRetirement(page: BrowserRoutePageAuthority): void {
     const key = pageKey(page)
     if (this.retiring.get(key) === page.pageAuthority) {

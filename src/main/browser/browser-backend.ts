@@ -17,6 +17,10 @@ export type BrowserBackend = {
   ownsTab(browserPageId: string): boolean
   /** Running pages in a profile; only the offscreen backend's pages are its own. */
   pageIdsInProfile?(profileId: string): string[]
+  /** Refuse live-only/unsaved state before any profile teardown starts. */
+  assertCanSuspendForProfileSwitch?(): void
+  /** Discard only restorable guests, preserving saved tab/history data; keep this backend reusable. */
+  suspendForProfileSwitch?(): Promise<void>
   /** Renderer backends may omit shutdown cleanup because their window owns the pages. */
   destroyAll?(): void | Promise<void>
 }

@@ -238,12 +238,15 @@ export class BrowserExtensionProfileStateStore {
   }
 }
 
-let stateStore: BrowserExtensionProfileStateStore | null = null
+const stateStores = new Map<string, BrowserExtensionProfileStateStore>()
 let quitClosing = false
 
 export function getBrowserExtensionProfileStateStore(): BrowserExtensionProfileStateStore {
+  const directory = getBrowserExtensionProfileDataDirectory()
+  let stateStore = stateStores.get(directory)
   if (!stateStore) {
-    stateStore = new BrowserExtensionProfileStateStore(getBrowserExtensionProfileDataDirectory())
+    stateStore = new BrowserExtensionProfileStateStore(directory)
+    stateStores.set(directory, stateStore)
     if (quitClosing) {
       void stateStore.close()
     }
@@ -254,5 +257,5 @@ export function getBrowserExtensionProfileStateStore(): BrowserExtensionProfileS
 /** Final save on quit; never rejects. */
 export function closeBrowserExtensionProfileStateStore(): Promise<void> {
   quitClosing = true
-  return stateStore?.close() ?? Promise.resolve()
+  return Promise.all([...stateStores.values()].map((store) => store.close())).then(() => {})
 }

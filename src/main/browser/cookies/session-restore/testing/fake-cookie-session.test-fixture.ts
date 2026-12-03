@@ -1,5 +1,6 @@
 import type { Cookie, CookiesSetDetails } from 'electron'
 import type { CdpCookie } from '../../browser-cdp-cookie'
+import type { rm } from 'node:fs/promises'
 
 type Listener = (event: unknown, cookie: Cookie, cause: string, removed: boolean) => void
 
@@ -118,4 +119,25 @@ export type FakeIo = {
   writes: number
   cdpReads: number
   cdpReply: unknown
+}
+
+/** Fault only published snapshot deletion, not a staged writer's temporary-file cleanup. */
+export async function removeCookieSnapshotWithFaults(
+  remove: typeof rm,
+  io: FakeIo,
+  ...args: Parameters<typeof rm>
+): Promise<void> {
+  if (typeof args[0] !== 'string' || !args[0].endsWith('.json')) {
+    return remove(...args)
+  }
+  io.rmCalls += 1
+  const hold = io.rmHold
+  if (hold) {
+    await hold
+  }
+  if (io.rmFailures > 0) {
+    io.rmFailures -= 1
+    throw Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' })
+  }
+  return remove(...args)
 }

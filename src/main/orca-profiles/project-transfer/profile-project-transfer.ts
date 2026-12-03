@@ -29,8 +29,8 @@ import {
 } from './profile-project-move-intent'
 import type { ProfileProjectMoveIntent } from './profile-project-move-record'
 
-function assertKnownProfiles(args: TransferOrcaProfileProjectArgs, userDataPath: string): void {
-  const profiles = getOrcaProfileListState(userDataPath).profiles
+function assertKnownProfiles(args: TransferOrcaProfileProjectArgs, userDataPath: string): string {
+  const { profiles, activeProfileId } = getOrcaProfileListState(userDataPath)
   const ids = new Set(profiles.map((profile) => profile.id))
   if (!ids.has(args.sourceProfileId)) {
     throw new Error('unknown_source_orca_profile')
@@ -41,6 +41,7 @@ function assertKnownProfiles(args: TransferOrcaProfileProjectArgs, userDataPath:
   if (args.sourceProfileId === args.targetProfileId) {
     throw new Error('matching_orca_profile_transfer')
   }
+  return activeProfileId
 }
 
 export function transferOrcaProfileProject(
@@ -59,8 +60,10 @@ export function transferOrcaProfileProject(
     const unrecoveredSource = readProfileProjectTransferState(args.sourceProfileId, userDataPath)
     assertRepoHasNoCrossStoreLinkedWorkspace(unrecoveredSource.state, args.repoId)
   }
-  assertKnownProfiles(args, userDataPath)
-  recoverPendingProfileProjectMoves(userDataPath)
+  const activeProfileId = assertKnownProfiles(args, userDataPath)
+  recoverPendingProfileProjectMoves(userDataPath, undefined, {
+    liveProfileIds: new Set([activeProfileId])
+  })
   let sourceSnapshot = readProfileProjectTransferState(args.sourceProfileId, userDataPath)
   let targetSnapshot = readProfileProjectTransferState(args.targetProfileId, userDataPath)
   const sourceRepo = sourceSnapshot.state.repos.find((repo) => repo.id === args.repoId)

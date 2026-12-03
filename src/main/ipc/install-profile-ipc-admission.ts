@@ -10,6 +10,11 @@ export function installProfileIpcAdmission(): void {
       register(channel, listener)
       return
     }
-    register(channel, (event, ...args) => runProfileOperation(() => listener(event, ...args)))
+    register(channel, (event, ...args) =>
+      runProfileOperation(
+        () => listener(event, ...args),
+        channel.startsWith('browser') ? 'browser' : 'profile'
+      )
+    )
   }
 }

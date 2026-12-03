@@ -1,4 +1,5 @@
 import type { SavedBrowserTabsSource } from './tabs-and-windows/browser-extension-discarded-tabs'
+import { trackBrowserProfileWork } from '../sessions/browser-profile-admission'
 
 // Why a live flag: the Settings switch turns extensions on and off without a restart, so
 // every entry point asks at call time.
@@ -34,13 +35,15 @@ export async function initializeBrowserExtensionSupportIfEnabled(options: {
   }
   pendingSavedBrowserTabs = options.savedBrowserTabs ?? null
   setBrowserExtensionSupportEnabled(false)
-  void import('./profile-storage/browser-extension-retired-profile-storage')
-    .then(({ removeRetiredBrowserExtensionProfileStorage }) =>
-      removeRetiredBrowserExtensionProfileStorage()
-    )
-    .catch((error: unknown) => {
-      console.warn('[browser-extensions] Could not remove retired profile storage:', error)
-    })
+  void trackBrowserProfileWork(
+    import('./profile-storage/browser-extension-retired-profile-storage')
+      .then(({ removeRetiredBrowserExtensionProfileStorage }) =>
+        removeRetiredBrowserExtensionProfileStorage()
+      )
+      .catch((error: unknown) => {
+        console.warn('[browser-extensions] Could not remove retired profile storage:', error)
+      })
+  )
 }
 
 /** English for CLI, chrome.management and logs; the renderer words it from `failure` instead. */

@@ -1,3 +1,4 @@
+import { routeBrowserRpc } from './dispatch/browser-rpc-routing'
 import {
   isStreamingMethod,
   type RpcEnvelopeMeta,
@@ -21,6 +22,10 @@ import { admitRpcRequest } from './dispatch/rpc-request-admission-prologue'
 import { resolveOrcadFeatureRequirement, rpcMethodFeatureWait } from './startup/orcad-readiness'
 import { LazyRpcMethodLoader } from './lazy-rpc-method-group'
 import { runProfileOperation } from '../../persistence/loading-store/profile-operation-admission'
+import {
+  isBrowserProfileRpcMethod,
+  runBrowserRpcAdmission
+} from './dispatch/browser-profile-rpc-admission'
 import type { DispatcherOptions, AdmittedUnaryCall } from './dispatch/dispatcher-contracts'
 
 export class RpcDispatcher {
@@ -42,6 +47,18 @@ export class RpcDispatcher {
   }
 
   async dispatch(request: RpcRequest, options?: RpcDispatchStreamingOptions): Promise<RpcResponse> {
+    return runBrowserRpcAdmission(
+      request.method,
+      options,
+      (admitted) => this.dispatchAdmitted(request, admitted),
+      (error) => mapDispatcherError(request, this.meta(), error)
+    )
+  }
+
+  private async dispatchAdmitted(
+    request: RpcRequest,
+    options?: RpcDispatchStreamingOptions
+  ): Promise<RpcResponse> {
     const meta = this.meta()
     const pendingAdmission = this.admit(
       request,
@@ -72,7 +89,10 @@ export class RpcDispatcher {
       return successResponse(
         request.id,
         meta,
-        await runProfileOperation(() => this.invokeUnary(admission, options))
+        await runProfileOperation(
+          () => this.invokeUnary(admission, options),
+          isBrowserProfileRpcMethod(request.method) ? 'browser' : 'profile'
+        )
       )
     } catch (error) {
       options?.onHandlerError?.(error)
@@ -99,6 +119,19 @@ export class RpcDispatcher {
 
   // Transport callbacks must clone or encode synchronously before runtime-owned values change.
   async dispatchStreamingObjects(
+    rawRequest: RpcRequest,
+    reply: (response: RpcResponse) => void,
+    options?: RpcDispatchStreamingOptions
+  ): Promise<void> {
+    return runBrowserRpcAdmission(
+      rawRequest.method,
+      options,
+      (admitted) => this.dispatchStreamingAdmitted(rawRequest, reply, admitted),
+      (error) => reply(mapDispatcherError(rawRequest, this.meta(), error))
+    )
+  }
+
+  private async dispatchStreamingAdmitted(
     rawRequest: RpcRequest,
     reply: (response: RpcResponse) => void,
     options?: RpcDispatchStreamingOptions
@@ -132,8 +165,9 @@ export class RpcDispatcher {
 
     if (!isStreamingMethod(method)) {
       try {
-        const result = await runProfileOperation(() =>
-          this.invokeUnary({ method, request, params, caller }, options)
+        const result = await runProfileOperation(
+          () => this.invokeUnary({ method, request, params, caller }, options),
+          isBrowserProfileRpcMethod(request.method) ? 'browser' : 'profile'
         )
         reply(successResponse(request.id, meta, result))
       } catch (error) {
@@ -149,11 +183,15 @@ export class RpcDispatcher {
       reply
     )
     try {
-      const result = await method.handler(
-        params,
-        rpcCallContext(this.runtime, request, options, this.pinnedCallerScope, caller, params),
-        emit
-      )
+      const invoke = () =>
+        method.handler(
+          params,
+          rpcCallContext(this.runtime, request, options, this.pinnedCallerScope, caller, params),
+          emit
+        )
+      const result = await (isBrowserProfileRpcMethod(request.method)
+        ? runProfileOperation(invoke, 'browser')
+        : invoke())
       recordRuntimeFeatureInteraction(
         this.runtime,
         request.method,
@@ -194,29 +232,9 @@ export class RpcDispatcher {
   ): Promise<unknown> {
     const { runtime, pinnedCallerScope: scope } = this
     const context = guardedRpcCallContext(runtime, request, options, scope, caller, params)
-    // Runtime test fakes may omit client-hosted browser routing.
-    const clientHostedBrowser = await (runtime.routeClientHostedBrowserRpc?.(
-      request.method,
-      params,
-      context.caller
-    ) ?? { handled: false as const })
-    if (clientHostedBrowser.handled) {
-      recordRuntimeFeatureInteraction(
-        runtime,
-        request.method,
-        clientHostedBrowser.result,
-        undefined,
-        request.params
-      )
-      return clientHostedBrowser.result
-    }
-    const desktopBrowser = await (runtime.routeDesktopBrowserBridgeRpc?.(
-      request.method,
-      params,
-      context
-    ) ?? { handled: false as const })
-    if (desktopBrowser.handled) {
-      return desktopBrowser.result
+    const browser = await routeBrowserRpc(runtime, request, params, context)
+    if (browser.handled) {
+      return browser.result
     }
 
     const { compatibility, legacyCoordinator } = await this.orchestrationRouting.resolveLegacy(

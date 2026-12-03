@@ -2,6 +2,7 @@ import { BrowserClientProfileMetadata } from '../../../../shared/browser/client-
 import { installBrowserRoutePartitionPolicies } from './browser-session-route-policies'
 import { validateBrowserRouteProfile } from './browser-route-profile-validation'
 import { session, webContents } from 'electron'
+import { trackBrowserProfileWork } from '../../sessions/browser-profile-admission'
 import { setBrowserClientRouteWebContentsProbe } from '../../client-hosts/file-transfers/browser-client-download-routing'
 import type { BrowserRoutePartitionBindingStore } from '../partitions/browser-route-partition-binding-store'
 import { currentBrowserRoutePartitionBindingStore } from '../partitions/browser-route-partition-binding-runtime'
@@ -65,9 +66,11 @@ export const browserRouteSessionRegistry = new BrowserRouteSessionRegistry({
     routeWebContentsRegistryRef.current?.retirePageAuthority(retirement) ?? false,
   bindingStore,
   releaseEvictedPartitions: (partitions) => {
-    void releaseEvictedBrowserRoutePartitionStorage(
-      partitions,
-      isBrowserRoutePartitionRetainedByAnyOwner
+    void trackBrowserProfileWork(
+      releaseEvictedBrowserRoutePartitionStorage(
+        partitions,
+        isBrowserRoutePartitionRetainedByAnyOwner
+      )
     )
   }
 })

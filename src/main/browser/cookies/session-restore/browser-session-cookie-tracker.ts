@@ -1,6 +1,8 @@
 import type { Cookie, Session } from 'electron'
 import type { CdpCookie } from '../browser-cdp-cookie'
-import type { ScopeChange } from './browser-session-cookie-scopes'
+import { groupByScope, type ScopeChange } from './browser-session-cookie-scopes'
+import { cdpCookieScopeKey } from '../browser-cookie-clear-store'
+import { writeSessionCookieSnapshot } from './browser-session-cookie-snapshot-file'
 
 export type SessionCookieTracker = {
   target: Session
@@ -154,4 +156,13 @@ export function queueSnapshotWrite<T>(
     })
   tracker.saving = settled
   return run
+}
+/** Writes the file, then records what it holds: a failed write must leave the next save something to write. */
+export async function writeTrackedSnapshot(
+  tracker: SessionCookieTracker,
+  cookies: CdpCookie[]
+): Promise<void> {
+  await writeSessionCookieSnapshot(tracker.filePath, cookies)
+  tracker.saved = groupByScope(cookies, cdpCookieScopeKey)
+  tracker.savedFile = 'same'
 }

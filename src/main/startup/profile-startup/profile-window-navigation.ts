@@ -15,6 +15,13 @@ export function reloadCommittedProfileWindow(contents: WebContents): void {
   contents.reload()
 }
 
+/** Recreate restorable guests discarded by a confirmed teardown, never pages that refused it. */
+export function navigateRestoredProfileWindows(): void {
+  for (const window of getProfileUIWindows()) {
+    reloadCommittedProfileWindow(window.webContents)
+  }
+}
+
 export function navigateCommittedProfileWindows(warning: boolean): void {
   for (const window of getProfileUIWindows()) {
     const contents = window.webContents

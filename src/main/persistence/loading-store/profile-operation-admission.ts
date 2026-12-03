@@ -1,16 +1,24 @@
+import { runBrowserProfileOperation } from '../../browser/sessions/browser-profile-admission'
+
 const pending = new Set<Promise<unknown>>()
 let paused = false
 
 /** Every invoke, including lazy handlers and runtime RPC, joins the outgoing write barrier. */
-export function runProfileOperation<T>(operation: () => T): T {
+export function runProfileOperation<T>(
+  operation: () => T,
+  scope: 'profile' | 'browser' = 'profile'
+): T {
   if (paused) {
     throw new Error('orca_profile_switch_pending')
   }
-  const result = operation()
-  if (result instanceof Promise) {
-    trackProfileOperation(result)
+  const invoke = (): T => {
+    const result = operation()
+    if (result instanceof Promise) {
+      trackProfileOperation(result)
+    }
+    return result
   }
-  return result
+  return scope === 'browser' ? runBrowserProfileOperation(invoke) : invoke()
 }
 
 /** Finite child work must finish even when its IPC reply is deliberately fire-and-forget. */

@@ -125,16 +125,15 @@ class BrowserExtensionDnrStore extends BrowserExtensionProfileDocumentStore {
   }
 }
 
-let store: BrowserExtensionDnrStore | null = null
+const stores = new Map<string, BrowserExtensionDnrStore>()
 
 export function getBrowserExtensionDnrStore(): BrowserExtensionDnrStore {
+  const directory = getBrowserExtensionProfileDataDirectory()
+  let store = stores.get(directory)
   if (!store) {
-    const created = new BrowserExtensionDnrStore(
-      getBrowserExtensionProfileDataDirectory(),
-      'declarative-net-request'
-    )
-    closeBrowserExtensionProfileDocumentStoreOnQuit(created)
-    store = created
+    store = new BrowserExtensionDnrStore(directory, 'declarative-net-request')
+    closeBrowserExtensionProfileDocumentStoreOnQuit(store)
+    stores.set(directory, store)
   }
   return store
 }

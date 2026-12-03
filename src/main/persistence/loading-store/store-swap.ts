@@ -71,66 +71,75 @@ export function makeSwappableStore(initial: Store): Store {
       }
     }
   }
-  const proxy = new Proxy(initial, {
+  const methods = new Map<string | symbol, (...args: never[]) => unknown>()
+  const readProperty = (prop: string | symbol) => {
+    if (prop === 'onSettingsChanged') {
+      return (listener: Parameters<Store['onSettingsChanged']>[0]) =>
+        subscribe(
+          (store) => store.onSettingsChanged(listener),
+          ({ updates, settings }) => {
+            if (Object.keys(updates).length > 0) {
+              listener(updates, settings)
+            }
+          }
+        )
+    }
+    if (prop === 'onUIChanged') {
+      return (listener: Parameters<Store['onUIChanged']>[0]) =>
+        subscribe(
+          (store) => store.onUIChanged(listener),
+          ({ ui, uiChanged }) => {
+            if (uiChanged) {
+              listener(ui)
+            }
+          }
+        )
+    }
+    if (prop === 'onStateWritten') {
+      return (listener: Parameters<Store['onStateWritten']>[0]) =>
+        subscribe(
+          (store) => store.onStateWritten(listener),
+          () => listener(undefined)
+        )
+    }
+    if (prop === 'onWorkspaceSessionWritten') {
+      return (listener: Parameters<Store['onWorkspaceSessionWritten']>[0]) =>
+        subscribe((store) => store.onWorkspaceSessionWritten(listener))
+    }
+    if (prop === 'onWorkspaceSessionOperationEnded') {
+      return (listener: Parameters<Store['onWorkspaceSessionOperationEnded']>[0]) =>
+        subscribe((store) => store.onWorkspaceSessionOperationEnded(listener))
+    }
+    if (prop === 'onWorktreeMetaWritten') {
+      return (listener: Parameters<Store['onWorktreeMetaWritten']>[0]) =>
+        subscribe((store) => store.onWorktreeMetaWritten(listener))
+    }
+    if (prop === 'onGitHubCacheWritten') {
+      return (listener: Parameters<Store['onGitHubCacheWritten']>[0]) =>
+        subscribe((store) => store.onGitHubCacheWritten(listener), listener)
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: dynamic member reads delegate to the current real Store.
+    const key = prop as keyof Store
+    const value = current[key]
+    if (typeof value === 'function') {
+      return (...args: unknown[]) => {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: typed Store callers supply this method's arguments; lookup and invocation use the same current instance.
+        const method = current[key] as (...args: unknown[]) => unknown
+        return method.apply(current, args)
+      }
+    }
+    return value
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: get and has forward every member to the current real Store; the empty target must not retain a retired profile.
+  const proxy = new Proxy({} as Store, {
     get(_target, prop) {
-      if (prop === 'onSettingsChanged') {
-        return (listener: Parameters<Store['onSettingsChanged']>[0]) =>
-          subscribe(
-            (store) => store.onSettingsChanged(listener),
-            ({ updates, settings }) => {
-              if (Object.keys(updates).length > 0) {
-                listener(updates, settings)
-              }
-            }
-          )
+      const cached = methods.get(prop)
+      if (cached) {
+        return cached
       }
-      if (prop === 'onUIChanged') {
-        return (listener: Parameters<Store['onUIChanged']>[0]) =>
-          subscribe(
-            (store) => store.onUIChanged(listener),
-            ({ ui, uiChanged }) => {
-              if (uiChanged) {
-                listener(ui)
-              }
-            }
-          )
-      }
-      if (prop === 'onStateWritten') {
-        return (listener: Parameters<Store['onStateWritten']>[0]) =>
-          subscribe(
-            (store) => store.onStateWritten(listener),
-            () => listener(undefined)
-          )
-      }
-      if (prop === 'onWorkspaceSessionWritten') {
-        return (listener: Parameters<Store['onWorkspaceSessionWritten']>[0]) =>
-          subscribe((store) => store.onWorkspaceSessionWritten(listener))
-      }
-      if (prop === 'onWorkspaceSessionOperationEnded') {
-        return (listener: Parameters<Store['onWorkspaceSessionOperationEnded']>[0]) =>
-          subscribe((store) => store.onWorkspaceSessionOperationEnded(listener))
-      }
-      if (prop === 'onWorktreeMetaWritten') {
-        return (listener: Parameters<Store['onWorktreeMetaWritten']>[0]) =>
-          subscribe((store) => store.onWorktreeMetaWritten(listener))
-      }
-      if (prop === 'onGitHubCacheWritten') {
-        return (listener: Parameters<Store['onGitHubCacheWritten']>[0]) =>
-          subscribe((store) => store.onGitHubCacheWritten(listener), listener)
-      }
-      // The Proxy `get` trap receives `prop: string | symbol`; Store is a concrete
-      // class with no index signature, so forwarding an arbitrary member read needs
-      // this cast. Every property is delegated to `current`, a real Store instance;
-      // the cast only widens the key type, it does not fabricate a value.
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: see comment above
-      const key = prop as keyof Store
-      const value = current[key]
+      const value = readProperty(prop)
       if (typeof value === 'function') {
-        // A method read off `current` is forwarded with its arguments to the same
-        // instance that owned it, so widening to a generic function type is sound.
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: see comment above
-        const method = value as (...args: unknown[]) => unknown
-        return (...args: unknown[]) => method.apply(current, args)
+        methods.set(prop, value)
       }
       return value
     },

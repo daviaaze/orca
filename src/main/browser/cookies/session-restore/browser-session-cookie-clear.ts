@@ -3,11 +3,12 @@ import type { CdpCookie } from '../browser-cdp-cookie'
 import { cdpCookieScopeKey } from '../browser-cookie-clear-store'
 import { withCookieMutationLock } from '../mutation/cookie-mutation-lock'
 import { groupByScope, noteScopeChange } from './browser-session-cookie-scopes'
-import { scheduleSave, writeTrackedSnapshot } from './browser-session-cookie-restore'
+import { scheduleSave } from './browser-session-cookie-restore'
 import {
   admittedSessionCookieTracker,
   queueSnapshotWrite,
   retirementRemovedFile,
+  writeTrackedSnapshot,
   type SessionCookieTracker
 } from './browser-session-cookie-tracker'
 

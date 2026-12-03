@@ -1,4 +1,8 @@
 import { session } from 'electron'
+import {
+  browserProfileOperationsAllowed,
+  trackBrowserProfileWork
+} from '../../sessions/browser-profile-admission'
 import { holdBrowserSessionRequestGate } from '../../sessions/requests/browser-session-request-gate'
 import {
   registerBrowserSessionFramePreload,
@@ -32,6 +36,7 @@ import {
   loadInstalledBrowserExtensionIntoSession
 } from './browser-extension-session-load'
 import { noteBrowserExtensionLoadEnded } from './browser-extension-session-presence'
+import { getBrowserExtensionSessionHooks } from './browser-extension-session-hooks'
 
 type ProfileSessionState = {
   profile: BrowserSessionProfile
@@ -41,27 +46,6 @@ type ProfileSessionState = {
   /** Until `loading` settles, when the attach had extensions to load. */
   loadingExtensions: boolean
   loads: BrowserExtensionProfileLoads
-}
-
-/** Per-session services and per-extension restart restore, supplied by browser-extension-startup. */
-export type BrowserExtensionSessionHooks = {
-  attached: (sess: Electron.Session, profileId: string, enabledExtensionIds: string[]) => void
-  /** Runs after each startup load; resolves when restored state is back in place. */
-  loaded: (
-    sess: Electron.Session,
-    profileId: string,
-    extension: Electron.Extension
-  ) => Promise<void>
-  /** Extensions turned off: undo what `attached` added to the request path. */
-  detached: (sess: Electron.Session) => void
-  /** Extensions uninstalled since this session last ran; returns the ones it turned off. */
-  uninstalled: (profileId: string, extensionIds: ReadonlySet<string>) => ReadonlySet<string>
-}
-
-let sessionHooks: BrowserExtensionSessionHooks | null = null
-
-export function setBrowserExtensionSessionHooks(hooks: BrowserExtensionSessionHooks): void {
-  sessionHooks = hooks
 }
 
 const stateByProfileId = new Map<string, ProfileSessionState>()
@@ -87,6 +71,9 @@ export function attachBrowserExtensionsToProfileSession(
   profile: BrowserSessionProfile,
   enabledExtensionIds: string[]
 ): void {
+  if (!browserProfileOperationsAllowed()) {
+    return
+  }
   if (!isBrowserExtensionSupportEnabled() || stateByProfileId.has(profile.id)) {
     return
   }
@@ -98,7 +85,7 @@ export function attachBrowserExtensionsToProfileSession(
   const sess = session.fromPartition(profile.partition)
   registerExtensionPreload(sess)
   attachBrowserExtensionApiHostToSession(sess, profile.id)
-  sessionHooks?.attached(sess, profile.id, enabledExtensionIds)
+  getBrowserExtensionSessionHooks()?.attached(sess, profile.id, enabledExtensionIds)
   const kindFor = idleKeptState.settleKeptStateOnAttach(profile.id, enabledExtensionIds)
   const store = getBrowserExtensionInstallStore()
   const loads = new BrowserExtensionProfileLoads()
@@ -110,7 +97,7 @@ export function attachBrowserExtensionsToProfileSession(
     profile.id,
     readable ? new Set(readable.map((extension) => extension.id)) : null,
     (stale) => {
-      turnedOff = sessionHooks?.uninstalled(profile.id, stale) ?? stale
+      turnedOff = getBrowserExtensionSessionHooks()?.uninstalled(profile.id, stale) ?? stale
     }
   )
   const startupLoads = enabledExtensionIds.map((extensionId) =>
@@ -129,7 +116,7 @@ export function attachBrowserExtensionsToProfileSession(
           kindFor(extensionId),
           load
         )
-        await sessionHooks?.loaded(sess, profile.id, loaded)
+        await getBrowserExtensionSessionHooks()?.loaded(sess, profile.id, loaded)
       })
       .catch((error: unknown) => {
         console.warn(`[browser-extensions] Failed to load ${extensionId}:`, error)
@@ -152,6 +139,7 @@ export function attachBrowserExtensionsToProfileSession(
   // The request gate listens only for loaded extensions; requests made while they load must still
   // reach their startup holds (rules, webRequest listeners).
   const releaseRequestGate = state.loadingExtensions ? holdBrowserSessionRequestGate(sess) : null
+  trackBrowserProfileWork(loading)
   void loading
     .catch(() => {})
     .finally(() => {
@@ -172,7 +160,7 @@ async function unloadProfileSession(state: ProfileSessionState): Promise<void> {
   }
   forgetBrowserExtensionContexts(state.session)
   unregisterBrowserSessionFramePreload(state.session, PRELOAD_ID)
-  sessionHooks?.detached(state.session)
+  getBrowserExtensionSessionHooks()?.detached(state.session)
 }
 
 /** Profile delete clears saved extension data before unloading, even if never attached. */
@@ -238,6 +226,7 @@ export async function unloadBrowserExtensionsFromIdleProfile(
         console.warn("[browser-extensions] Could not restart a profile's extensions:", error)
       }
     })
+  trackBrowserProfileWork(unloading)
   unloadingByProfileId.set(profileId, unloading)
   await unloading
 }
