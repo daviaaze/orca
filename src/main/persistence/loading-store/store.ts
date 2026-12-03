@@ -185,6 +185,7 @@ export class Store {
     return this.runtime.profileSessionOwner
   }
 
+  /** Retain the legacy settings key until migration to the main-owned store succeeds. */
   async migrateLegacyOpenCodeGoApiKey(target: OpenCodeGoApiKeyTarget): Promise<void> {
     if (await migrateLegacyOpenCodeGoApiKey(this.runtime.protectedSecrets, target)) {
       scheduleSave(this.domains.scheduling, ['settings'])
@@ -195,6 +196,7 @@ export class Store {
     return dirname(this.runtime.dataFile)
   }
 
+  /** Accept secret retention only after the export commits, preserving sealed fallback on failed migration. */
   prepareProfileStateExport(): PreparedProfileStateExport {
     const built = this.domains.serialization.buildStateToSave()
     let committed = false

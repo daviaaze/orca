@@ -63,7 +63,9 @@ export async function deleteOrcaProfile(
     throw new Error(`orca_profile_delete_blocked_${reason}`)
   }
   // A rejected move recovery must leave index ownership and deletion intent untouched.
-  recoverPendingProfileProjectMoves(userDataPath, profileId)
+  recoverPendingProfileProjectMoves(userDataPath, profileId, {
+    liveProfileIds: new Set([index.activeProfileId])
+  })
   const profileDirectory = getOrcaProfileDirectory(profileId, userDataPath)
   const directoryIdentity = profileDeletionDirectoryIdentity(userDataPath, profileDirectory)
   const directories = await listOrcaProfileBrowserStorageDirectories(

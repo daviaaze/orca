@@ -28,6 +28,7 @@ import {
 } from '../core-desktop/desktop-core-composition'
 import type { Store } from '../persistence/loading-store/store'
 import type { RuntimeDesktopWindowStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 
 function getDesktopWindowStatus(): RuntimeDesktopWindowStatus {
   const activation = state.desktopActivationGate
@@ -203,4 +204,15 @@ export async function initializeReadyRuntimeServices(): Promise<void> {
     native: desktopCoreNative(store),
     registerCleanup: (cleanup) => app.once('will-quit', cleanup)
   })
+  // Replay deletion journals after first paint; profile-index reads already quarantine their owners.
+  const profileUserDataPath = getProfileUserDataPath()
+  runAfterFirstWindowShown(() => {
+    void import('../orca-profiles/storage/profile-tombstone-sweep')
+      .then(({ sweepDeletedProfileTombstones }) =>
+        sweepDeletedProfileTombstones(profileUserDataPath)
+      )
+      .catch((error: unknown) =>
+        console.warn('[orca-profiles] Could not start deleted profile cleanup:', error)
+      )
+  }, 12_000)
 }

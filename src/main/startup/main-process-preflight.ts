@@ -66,7 +66,6 @@ import { configureSessionParseCachePersistence } from '../ai-vault/parse-cache/s
 import '../orca-profiles/profile-index-store'
 // oxfmt-ignore
 import { getProfileUserDataPath, initOrcaProfilePaths } from '../orca-profiles/profile-storage-paths'
-import { sweepDeletedProfileTombstones } from '../orca-profiles/storage/profile-tombstone-sweep'
 import { recoverPendingProfileProjectMoves } from '../orca-profiles/project-transfer/profile-project-move-intent'
 import { applyProfileLaunchOverride } from './profile-startup/profile-launch-override'
 import { initStatsPath } from '../stats/collector'
@@ -301,8 +300,6 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
       getActiveProfileStateLocation(profileUserDataPath)?.profileId
     )
   }
-  // Replay journaled deletes without admitting their quarantined profiles to another switch.
-  void sweepDeletedProfileTombstones(profileUserDataPath)
   // Capture stats/usage paths before app naming can shift userData.
   initStatsPath()
   captureBackendBootstrap()
