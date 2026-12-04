@@ -2,6 +2,8 @@ import type { DesktopCore } from './desktop-core'
 import type { DesktopCoreProfile } from './desktop-core-startup-failure'
 import type { NamedQuitTeardown } from '../startup/quit/quit-teardown-deadline'
 import { settleWithinMs } from '../startup/quit/quit-teardown-deadline'
+import { deferProfileQuitTeardowns } from '../startup/quit/profile-quit-join'
+import type { DesktopCoreShutdownNative } from './desktop-core-shutdown-native'
 import { markHostShuttingDown } from '../startup/quit/host-shutdown-state'
 import { killAllPty } from '../ipc/pty/provider/kill-all'
 import * as daemon from '../daemon/providers/lifecycle/daemon-provider-state'
@@ -27,19 +29,6 @@ import { shutdownWatchersOnce } from '../startup/quit/filesystem-watcher-quit-sh
 const GROK_HOOK_CLEANUP_DEADLINE_MS = 2_000
 // Allow pack-refs time to terminate and unlink its lock.
 const REF_MAINTENANCE_QUIT_DEADLINE_MS = 2_000
-
-/** Native steps that sit between core steps today; each runs synchronously at its point. */
-export type DesktopCoreShutdownNative = {
-  /** Before schedulers, plugins and sessions stop: native observers, diagnostics and tray. */
-  afterPushStopped(): void
-  /** Before emulator stop and the final save: browser guests, cookies and routes. */
-  retireBrowsers(): NamedQuitTeardown[]
-  /** After the final-save chain starts: the usage child and paired browser client hosts. */
-  stopUsageBackend(): Promise<void> | undefined
-  retireBrowserClientHosts(): NamedQuitTeardown[]
-  /** Dev-parent death leaves its temporary profile ownerless, so the daemon is shut down instead. */
-  isDevParentShutdown(): boolean
-}
 
 function stopPluginsAndSessions(
   core: DesktopCore,
@@ -124,13 +113,23 @@ export function beginDesktopCoreShutdown(
 ): NamedQuitTeardown[] {
   const runtime = core.runtime
   // Include pane grids still inside their write burst in final save.
-  const paneGridFlush = runtime?.flushPaneGrids() ?? null
+  const paneGridFlush = native.profileQuit
+    ? native.profileQuit.ready.then(async () => {
+        await runtime?.flushPaneGrids()
+      })
+    : (runtime?.flushPaneGrids() ?? null)
   // Before the daemon detaches: the next run reads quiet agents' retained frames from it.
-  const paintLedgerSave = runtime?.saveReattachedPaintLedger() ?? null
+  const paintLedgerSave = native.profileQuit
+    ? native.profileQuit.ready.then(() => runtime?.saveReattachedPaintLedger())
+    : (runtime?.saveReattachedPaintLedger() ?? null)
   // A renderer can veto before-quit; push must survive until quit is committed.
   markHostShuttingDown()
   runtime?.stopRestoredMailRedrive()
-  const profileCheckpoint = core.checkpointProfile(profile.store, () => paneGridFlush)
+  const profileCheckpoint = native.profileQuit
+    ? native.profileQuit.ready.then(() =>
+        core.checkpointProfile(profile.store, () => paneGridFlush)
+      )
+    : core.checkpointProfile(profile.store, () => paneGridFlush)
   const removalShutdown = worktreeRemovalLifetime.close()
   const removalQuiescence = removalShutdown.then(
     () => true,
@@ -171,16 +170,20 @@ export function beginDesktopCoreShutdown(
   // Which Slack drawing each bot shows, unsaved after a failed write: one bounded last try.
   const botSlackIconRecordsFlush =
     runtime?.bots.slackIcons.shownRecords.finalSave() ?? Promise.resolve()
-  const browserJoins = native.retireBrowsers()
-  const emulatorShutdown = runtime?.getEmulatorBridge()?.destroyAllSessions() ?? Promise.resolve()
+  const browserJoins = deferProfileQuitTeardowns(native.profileQuit, 'profile-browser', () =>
+    native.retireBrowsers()
+  )
+  const emulatorShutdown = native.profileQuit
+    ? native.profileQuit.ready.then(() => runtime?.getEmulatorBridge()?.destroyAllSessions())
+    : (runtime?.getEmulatorBridge()?.destroyAllSessions() ?? Promise.resolve())
   const finalStore = profile.store
-  const beginSshShutdownAndFinalSave = (removalStopped: boolean) => {
+  const beginSshShutdownAndFinalSave = (removalStopped: boolean, saveProfile: boolean) => {
     // Mark SSH leases detached synchronously immediately before final flush; no await may separate mutation from save.
     const sshShutdown = beginSshShutdown()
     killAllPty()
     const watcherShutdown = shutdownWatchersOnce()
     const storeFlush = (async () => {
-      if (!finalStore) {
+      if (!finalStore || !saveProfile) {
         return
       }
       try {
@@ -196,12 +199,19 @@ export function beginDesktopCoreShutdown(
     return { sshShutdown, watcherShutdown, storeFlush }
   }
   // Removal writers and pending pane grids must settle before the profile freezes.
-  const finalSaves = Promise.all([
+  const profileFinalSaves = Promise.all([
     paneGridFlush,
     paintLedgerSave,
     removalQuiescence,
     profileCheckpoint.catch(() => {})
-  ]).then(([, , stopped]) => beginSshShutdownAndFinalSave(stopped))
+  ])
+  const finalSaves = (native.profileQuit?.finalSave ?? Promise.resolve(true)).then(
+    async (saveProfile) => {
+      // The existing deadline releases unrelated shutdown even if a live profile writer cannot be joined.
+      const stopped = saveProfile ? (await profileFinalSaves)[2] : false
+      return beginSshShutdownAndFinalSave(stopped, saveProfile)
+    }
+  )
   const sshShutdown = finalSaves.then((saves) => saves.sshShutdown)
   const storeFlush = finalSaves.then((saves) => saves.storeFlush)
   const watcherShutdown = finalSaves.then((saves) => saves.watcherShutdown)
@@ -212,7 +222,11 @@ export function beginDesktopCoreShutdown(
       return core.usageWorktreeHistory?.flush()
     })()
   ]).then(() => {})
-  const browserClientHostJoins = native.retireBrowserClientHosts()
+  const browserClientHostJoins = deferProfileQuitTeardowns(
+    native.profileQuit,
+    'profile-browser-client-hosts',
+    () => native.retireBrowserClientHosts()
+  )
   const skillUploadShutdown = runtime?.disposeSkillUploadSessions() ?? Promise.resolve()
   // Capture ownership before awaits let other teardown paths clear runtime state.
   const ownedPid = process.pid

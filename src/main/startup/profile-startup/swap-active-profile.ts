@@ -1,5 +1,8 @@
 import { readPublishedProfileIndex } from '../../orca-profiles/profile-index-store'
-import { getOrcaProfileIndexPath, getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
+import {
+  getOrcaProfileIndexPath,
+  getProfileUserDataPath
+} from '../../orca-profiles/profile-storage-paths'
 import { runExclusiveProfileStoreOperation } from './profile-store-exclusion'
 import { captureProfileStore } from '../../persistence/loading-store/store-swap'
 import { mainProcessState as state } from '../main-process-state'
@@ -24,24 +27,44 @@ export function swapActiveProfile(
   void runExclusiveProfileStoreOperation(async () => {
     const currentStore = state.store && captureProfileStore(state.store)
     const outgoing = state.activeOrcaProfile
-    if (!currentStore || !outgoing) { throw new Error('[profile-swap] store not initialized') }
+    if (!currentStore || !outgoing) {
+      throw new Error('[profile-swap] store not initialized')
+    }
     const userDataPath = getProfileUserDataPath()
-    const cachedName = outgoing.index.profiles.find((profile) => profile.id === newProfileId)?.name ?? ''
-    const budget = new ProfileSwitchBudget(newProfileId, cachedName, options.signal, options.operationId)
+    const cachedName =
+      outgoing.index.profiles.find((profile) => profile.id === newProfileId)?.name ?? ''
+    const budget = new ProfileSwitchBudget(
+      newProfileId,
+      cachedName,
+      options.signal,
+      options.operationId,
+      () => currentStore.sealProfileMaintenanceForQuit()
+    )
     const context = new ProfileSwitchContext(
-      newProfileId, currentStore, outgoing, userDataPath, budget, response.reject
+      newProfileId,
+      currentStore,
+      outgoing,
+      userDataPath,
+      budget,
+      response.reject
     )
     try {
       try {
         // Switching must not repair an unreadable primary into permission to change its owner.
-        const list = await budget.run(() => readPublishedProfileIndex(getOrcaProfileIndexPath(userDataPath)))
-        if (!list) { throw new Error('orca_profile_owner_unconfirmed_restart_required') }
-        budget.progress.name = list.profiles.find((profile) => profile.id === newProfileId)?.name ?? ''
+        const list = await budget.run(() =>
+          readPublishedProfileIndex(getOrcaProfileIndexPath(userDataPath))
+        )
+        if (!list) {
+          throw new Error('orca_profile_owner_unconfirmed_restart_required')
+        }
+        budget.progress.name =
+          list.profiles.find((profile) => profile.id === newProfileId)?.name ?? ''
         budget.phase('saving')
         await executeProfileSwitch(context, options, list)
       } catch (error) {
-        if (context.committed) { context.reportCompletionFailure(error) }
-        else {
+        if (context.committed) {
+          context.reportCompletionFailure(error)
+        } else {
           context.forwardFailure = error
           budget.stopForward(error)
         }
@@ -49,9 +72,14 @@ export function swapActiveProfile(
       await budget.completeCleanup(completeProfileSwitch(context), () => context.declareRecovery())
       if (!context.canResumeProfile) {
         context.declareRecovery()
-        throw context.rollbackFailure ?? new Error(context.committed
-          ? 'orca_profile_owner_unconfirmed_restart_required'
-          : 'orca_profile_rollback_failed')
+        throw (
+          context.rollbackFailure ??
+          new Error(
+            context.committed
+              ? 'orca_profile_owner_unconfirmed_restart_required'
+              : 'orca_profile_rollback_failed'
+          )
+        )
       }
       if (!context.committed && !context.alreadyActive) {
         throw context.rollbackFailure ?? context.forwardFailure

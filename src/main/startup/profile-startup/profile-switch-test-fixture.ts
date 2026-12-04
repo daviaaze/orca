@@ -14,7 +14,12 @@ import { pauseProfileOperations } from '../../persistence/loading-store/profile-
 import type { ProfileStateStoreFactoryOptions } from '../../persistence/profile-state/startup/profile-state-store-factory'
 
 const browser = vi.hoisted(() => ({
-  prepare: vi.fn(), restore: vi.fn(), restoreContext: vi.fn(), publish: vi.fn(), contextReady: true
+  prepare: vi.fn(),
+  restore: vi.fn(),
+  restoreContext: vi.fn(),
+  publish: vi.fn(),
+  contextReady: true,
+  recreate: false
 }))
 const native = vi.hoisted(() => ({ apply: vi.fn() }))
 const connector = vi.hoisted(() => ({ pause: vi.fn(), resume: vi.fn() }))
@@ -24,7 +29,13 @@ export const createdStores: Store[] = []
 vi.mock('electron', () => ({ BrowserWindow: { getAllWindows: () => [] } }))
 vi.mock('./profile-ui-windows', () => ({ getProfileUIWindows: () => [] }))
 vi.mock('../main-process-state', () => ({
-  mainProcessState: { store: null, activeOrcaProfile: null, isQuitting: false, isServeMode: false, core: {} }
+  mainProcessState: {
+    store: null,
+    activeOrcaProfile: null,
+    isQuitting: false,
+    isServeMode: false,
+    core: {}
+  }
 }))
 vi.mock('../../persistence/profile-state/startup/profile-state-startup-authority', () => ({
   createProfileStateStoreForStartup: (options: ProfileStateStoreFactoryOptions) => {
@@ -50,9 +61,15 @@ vi.mock('../../browser/sessions/browser-profile-cutover', () => ({
     restore = browser.restore
     restoreContext = browser.restoreContext
     publish = browser.publish
-    recreateOutgoingWindows = false
-    get outgoingContextReady(): boolean { return browser.contextReady }
-    resume(): void { this.barrier.resume() }
+    get recreateOutgoingWindows(): boolean {
+      return browser.recreate
+    }
+    get outgoingContextReady(): boolean {
+      return browser.contextReady
+    }
+    resume(): void {
+      this.barrier.resume()
+    }
   }
 }))
 
@@ -72,7 +89,10 @@ beforeEach(() => {
   installFakeAppEnvironment({ getPath: () => directory })
   initOrcaProfilePaths()
   const active = index.ensureActiveOrcaProfile(directory)
-  outgoing = createSqliteTestStore(Store, { profileId: active.profile.id, dataFile: active.dataFile })
+  outgoing = createSqliteTestStore(Store, {
+    profileId: active.profile.id,
+    dataFile: active.dataFile
+  })
   mainProcessState.store = makeSwappableStore(outgoing)
   mainProcessState.activeOrcaProfile = active
   destination = index.createLocalOrcaProfile({ name: 'B' }, directory).profile.id
@@ -80,6 +100,7 @@ beforeEach(() => {
   browser.restore.mockReset().mockResolvedValue(undefined)
   browser.restoreContext.mockReset().mockResolvedValue(undefined)
   browser.contextReady = true
+  browser.recreate = false
   browser.publish.mockReset()
   native.apply.mockReset()
   connector.resume.mockReset()

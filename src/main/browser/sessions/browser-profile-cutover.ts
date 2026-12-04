@@ -61,13 +61,20 @@ export class BrowserProfileCutover {
       RuntimeBrowserCommandHost,
       'getOffscreenBrowserBackend' | 'getAgentBrowserBridge'
     > | null,
-    private readonly profileWork: Promise<void>
+    private readonly profileWork: Promise<void>,
+    private readonly isQuitting: () => boolean = () => false
   ) {
-    if (!this.outgoing) { throw new Error('orca_browser_profile_owner_unavailable') }
+    if (!this.outgoing) {
+      throw new Error('orca_browser_profile_owner_unavailable')
+    }
   }
 
-  get recreateOutgoingWindows(): boolean { return this.retirement !== 'untouched' }
-  get outgoingContextReady(): boolean { return this.outgoingProxyReady }
+  get recreateOutgoingWindows(): boolean {
+    return this.retirement !== 'untouched'
+  }
+  get outgoingContextReady(): boolean {
+    return this.outgoingProxyReady
+  }
 
   prepare(
     incoming: BrowserSessionRegistryProfileOptions,
@@ -81,7 +88,10 @@ export class BrowserProfileCutover {
   }
 
   publish(): void {
-    if (!this.publishPrepared) { throw new Error('orca_browser_profile_not_prepared') }
+    this.throwIfQuitting()
+    if (!this.publishPrepared) {
+      throw new Error('orca_browser_profile_not_prepared')
+    }
     this.publishPrepared()
   }
 
@@ -89,7 +99,9 @@ export class BrowserProfileCutover {
     this.restoringContext ??= (async () => {
       // The caller owns preparation's failure; its last possible B proxy update must settle first.
       await this.work?.catch(() => {})
-      if (this.outgoingProxyReady) { return }
+      if (this.isQuitting() || this.outgoingProxyReady) {
+        return
+      }
       if (!(await applyProfileSwitchProxy(this.outgoingSettings()))) {
         throw new Error('orca_browser_profile_rollback_drain_failed')
       }
@@ -101,7 +113,9 @@ export class BrowserProfileCutover {
   restore(): Promise<void> {
     this.restoring ??= (async () => {
       await this.restoreContext()
-      if (this.retirement === 'untouched') { return }
+      if (this.isQuitting() || this.retirement === 'untouched') {
+        return
+      }
       const restoreHosts = this.restoreHosts
       this.restoreHosts = null
       const results = await Promise.allSettled([
@@ -111,13 +125,19 @@ export class BrowserProfileCutover {
             throw new Error('orca_browser_profile_rollback_drain_failed')
           }
           await this.admission.drain()
-          await applyBrowserSessionProxies(browserSessionRegistry.listProfiles(), this.outgoingSettings())
+          if (this.isQuitting()) {
+            return
+          }
+          await applyBrowserSessionProxies(
+            browserSessionRegistry.listProfiles(),
+            this.outgoingSettings()
+          )
         })()
       ])
       if (results.some((result) => result.status === 'rejected')) {
         throw new Error('orca_browser_profile_rollback_drain_failed', {
           cause: new AggregateError(
-            results.flatMap((result) => result.status === 'rejected' ? [result.reason] : []),
+            results.flatMap((result) => (result.status === 'rejected' ? [result.reason] : [])),
             'Browser profile rollback cleanup failures'
           )
         })
@@ -126,7 +146,17 @@ export class BrowserProfileCutover {
     return this.restoring
   }
 
-  resume(): void { this.admission.resume() }
+  resume(): void {
+    if (!this.isQuitting()) {
+      this.admission.resume()
+    }
+  }
+
+  private throwIfQuitting(): void {
+    if (this.isQuitting()) {
+      throw new Error('orca_profile_switch_quitting')
+    }
+  }
 
   private async prepareOwnership(
     incoming: BrowserSessionRegistryProfileOptions,
@@ -158,28 +188,43 @@ export class BrowserProfileCutover {
     cancelBrowserExtensionIdleChecks()
     this.retirement = 'uncertain'
     const stopped = await Promise.allSettled([
-      suspendPairedRuntimeBrowserClientHosts(), offscreen?.suspendForProfileSwitch?.()
+      suspendPairedRuntimeBrowserClientHosts(),
+      offscreen?.suspendForProfileSwitch?.()
     ])
-    if (stopped[0].status === 'fulfilled') { this.restoreHosts = stopped[0].value }
+    if (stopped[0].status === 'fulfilled') {
+      this.restoreHosts = stopped[0].value
+    }
     assertSettled(stopped, 'Browser profile teardown failed')
+    this.throwIfQuitting()
     // Once retirement starts, finish its owned teardown/checkpoint before observing cancellation.
     await closeBrowserProfileGuests(outgoingId, bridge)
+    this.throwIfQuitting()
     dropBrowserExtensionIdleState({})
     await detachBrowserExtensionsFromAllProfileSessions()
+    this.throwIfQuitting()
     await this.admission.drain()
+    this.throwIfQuitting()
     await browserRouteSessionRegistry.retireAll()
+    this.throwIfQuitting()
     await suspendLocalSshBrowserPartitions()
+    this.throwIfQuitting()
     cancelBrowserExtensionIdleChecks()
     const sessions = browserProfileSessions(outgoingId)
     // Sessions outlive guests and service workers: keep their request fences, never retire their jars.
-    for (const target of sessions) { installBrowserSessionRequestGate(target) }
-    const disconnected = await Promise.allSettled(sessions.map(async (target) => {
-      await target.closeAllConnections()
-      clearProxySessionCredentials(target)
-      target.flushStorageData()
-      await target.cookies.flushStore()
-    }))
+    for (const target of sessions) {
+      installBrowserSessionRequestGate(target)
+    }
+    const disconnected = await Promise.allSettled(
+      sessions.map(async (target) => {
+        await target.closeAllConnections()
+        this.throwIfQuitting()
+        clearProxySessionCredentials(target)
+        target.flushStorageData()
+        await target.cookies.flushStore()
+      })
+    )
     assertSettled(disconnected, 'Browser profile network drain failed')
+    this.throwIfQuitting()
     this.retirement = 'retired'
     const flushed = await Promise.allSettled([
       flushBrowserSessionCookiesForProfileSwitch(),
@@ -190,32 +235,47 @@ export class BrowserProfileCutover {
     assertSettled(flushed, 'Browser profile persistence failed')
     signal?.throwIfAborted()
     const prepared = await prepareBrowserSessionRegistryForOrcaProfile(
-      incoming, browserProfileWasMaterialized(incoming.orcaProfileId)
+      incoming,
+      browserProfileWasMaterialized(incoming.orcaProfileId)
     )
     // Once Chromium has opened a jar, a subsequent attempt must not replay a cold DB import.
     markBrowserProfileMaterialized(incoming.orcaProfileId)
     signal?.throwIfAborted()
     const publishExtensions = prepareBrowserExtensionProfile({
-      enabled: settings.browserExtensionsEnabled !== false, savedBrowserTabs: tabs
+      enabled: settings.browserExtensionsEnabled !== false,
+      savedBrowserTabs: tabs
     })
-    const ready = await Promise.allSettled(prepared.profiles.map(async (profile) => {
-      signal?.throwIfAborted()
-      const target = session.fromPartition(profile.partition)
-      ownBrowserProfileSession(target, incoming.orcaProfileId)
-      await installBrowserSessionPartitionPolicies(profile, {
-        applyAppWideProxy: false,
-        sitePermissionMemory: captureBrowserSitePermissionMemory(profile.id, incoming.profileDirectory)
+    const ready = await Promise.allSettled(
+      prepared.profiles.map(async (profile) => {
+        signal?.throwIfAborted()
+        const target = session.fromPartition(profile.partition)
+        ownBrowserProfileSession(target, incoming.orcaProfileId)
+        await installBrowserSessionPartitionPolicies(profile, {
+          applyAppWideProxy: false,
+          sitePermissionMemory: captureBrowserSitePermissionMemory(
+            profile.id,
+            incoming.profileDirectory
+          )
+        })
+        signal?.throwIfAborted()
+        await applyProxySettingsToSession(target, settings)
       })
-      signal?.throwIfAborted()
-      await applyProxySettingsToSession(target, settings)
-    }))
-    const failures = ready.flatMap((result) => result.status === 'rejected' ? [result.reason] : [])
-    if (failures.length) { throw new AggregateError(failures, 'Browser profile preparation failed') }
+    )
+    const failures = ready.flatMap((result) =>
+      result.status === 'rejected' ? [result.reason] : []
+    )
+    if (failures.length) {
+      throw new AggregateError(failures, 'Browser profile preparation failed')
+    }
     signal?.throwIfAborted()
     await restoreBrowserSessionCookies(prepared.profiles, incoming.profileDirectory)
     signal?.throwIfAborted()
-    const applied = await applyProfileSwitchProxy(settings, () => { this.outgoingProxyReady = false })
-    if (!applied) { throw new Error('Browser profile preparation failed') }
+    const applied = await applyProfileSwitchProxy(settings, () => {
+      this.outgoingProxyReady = false
+    })
+    if (!applied) {
+      throw new Error('Browser profile preparation failed')
+    }
     signal?.throwIfAborted()
     this.publishPrepared = () => {
       prepared.publish()

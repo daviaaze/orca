@@ -46,6 +46,9 @@ export class ProfileSwitchContext {
   }
 
   declareRecovery(): void {
+    if (this.budget.quitting) {
+      return
+    }
     if (!this.recoveryDeclared) {
       this.recoveryDeclared = true
       // Install before responding: another sender must not open a writer while cleanup is still live.
@@ -53,13 +56,22 @@ export class ProfileSwitchContext {
       this.budget.recovery()
     }
     this.releaseRecoveredUi()
-    this.reportRecovery(new Error(this.canResumeProfile && !this.browserReady
-      ? 'orca_browser_profile_rollback_failed_restart_required'
-      : 'orca_profile_rollback_failed'))
+    this.reportRecovery(
+      new Error(
+        this.canResumeProfile && !this.browserReady
+          ? 'orca_browser_profile_rollback_failed_restart_required'
+          : 'orca_profile_rollback_failed'
+      )
+    )
   }
 
   releaseRecoveredUi(): void {
-    if (!this.recoveryDeclared || !this.canResumeProfile) { return }
+    if (this.budget.quitting) {
+      return
+    }
+    if (!this.recoveryDeclared || !this.canResumeProfile) {
+      return
+    }
     if (this.browserCutover && !this.browserReady) {
       this.keepBrowserFence = true
       requireProfileBrowserRestart()
@@ -69,6 +81,11 @@ export class ProfileSwitchContext {
   }
 
   complete(): void {
+    if (this.budget.quitting) {
+      this.releaseRecovery?.()
+      this.budget.finish()
+      return
+    }
     if (!this.canResumeProfile) {
       this.declareRecovery()
       return

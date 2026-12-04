@@ -2,7 +2,16 @@ import { randomUUID } from 'node:crypto'
 import type { OrcaProfileSwitchProgress } from '../../../shared/orca-profiles/profile-action-result'
 import { getProfileUIWindows } from './profile-ui-windows'
 
-let active: { progress: OrcaProfileSwitchProgress; cancel: () => boolean } | undefined
+let active:
+  | { progress: OrcaProfileSwitchProgress; cancel: () => boolean; quit: () => void }
+  | undefined
+let cleanupOwners: Set<ProfileSwitchBudget> | undefined
+
+/** Will-quit is terminal, unlike a renderer-vetoable before-quit. Hidden late cleanup is still owned. */
+export function stopActiveProfileSwitchForQuit(): void {
+  active?.quit()
+  cleanupOwners?.forEach((budget) => budget.stopForQuit())
+}
 
 export function cancelActiveProfileSwitch(profileId: string, requestId: string): boolean {
   return active?.progress.profileId === profileId && active.progress.requestId === requestId
@@ -23,49 +32,85 @@ export class ProfileSwitchBudget {
   private committed = false
   private userCancelClosed = false
   private finished = false
-  private readonly onCallerAbort = (): void => { this.cancel() }
+  private terminalQuit = false
+  private readonly onCallerAbort = (): void => {
+    this.cancel()
+  }
   readonly progress: OrcaProfileSwitchProgress
 
   constructor(
     readonly profileId: string,
     name: string,
     private readonly caller?: AbortSignal,
-    operationId?: string
+    operationId?: string,
+    private readonly fenceMaintenanceForQuit?: () => void
   ) {
     this.progress = {
-      requestId: randomUUID(), operationId, profileId, name,
-      phase: 'saving', canCancel: true, startedAt: Date.now()
+      requestId: randomUUID(),
+      operationId,
+      profileId,
+      name,
+      phase: 'saving',
+      canCancel: true,
+      startedAt: Date.now()
     }
-    active = { progress: this.progress, cancel: () => this.cancel() }
+    active = {
+      progress: this.progress,
+      cancel: () => this.cancel(),
+      quit: () => this.stopForQuit()
+    }
     this.expiration = setTimeout(
       () => this.stopForward(new Error('orca_profile_persistence_timeout')),
       Math.max(0, this.deadline - Date.now())
     )
     this.expiration.unref()
     caller?.addEventListener('abort', this.onCallerAbort, { once: true })
-    if (caller?.aborted) { this.cancel() }
+    if (caller?.aborted) {
+      this.cancel()
+    }
     this.publish()
   }
 
+  get quitting(): boolean {
+    return this.terminalQuit
+  }
+
+  stopForQuit(): void {
+    if (this.terminalQuit) {
+      return
+    }
+    this.terminalQuit = true
+    this.fenceMaintenanceForQuit?.()
+    this.stopForward(new Error('orca_profile_switch_quitting'))
+  }
+
   cancel(): boolean {
-    if (this.committed || this.userCancelClosed || this.cancellation.signal.aborted) { return false }
+    if (this.committed || this.userCancelClosed || this.cancellation.signal.aborted) {
+      return false
+    }
     this.stopForward(new Error('orca_profile_switch_canceled'))
     return true
   }
 
   stopForward(reason: unknown): void {
-    if (this.cancellation.signal.aborted) { return }
+    if (this.cancellation.signal.aborted) {
+      return
+    }
     this.progress.canCancel = false
     if (!this.committed) {
-      this.progress.phase = reason instanceof Error && reason.message === 'orca_profile_switch_canceled'
-        ? 'canceling' : 'restoring'
+      this.progress.phase =
+        reason instanceof Error && reason.message === 'orca_profile_switch_canceled'
+          ? 'canceling'
+          : 'restoring'
     }
     this.cancellation.abort(reason)
     this.publish()
   }
 
   phase(phase: OrcaProfileSwitchProgress['phase']): void {
-    if (this.cancellation.signal.aborted) { return }
+    if (this.cancellation.signal.aborted) {
+      return
+    }
     this.progress.phase = phase
     this.publish()
   }
@@ -98,20 +143,27 @@ export class ProfileSwitchBudget {
     capture?: (value: T) => void
   ): Promise<T> {
     this.checkpoint()
-    const work = Promise.resolve().then(() => {
-      this.checkpoint()
-      return operation(this.cancellation.signal)
-    }).then((value) => {
-      // Capture before the completion-edge checkpoint; a fulfilled handle is never abandoned.
-      capture?.(value)
-      return value
-    })
+    const work = Promise.resolve()
+      .then(() => {
+        this.checkpoint()
+        return operation(this.cancellation.signal)
+      })
+      .then((value) => {
+        // Capture before the completion-edge checkpoint; a fulfilled handle is never abandoned.
+        capture?.(value)
+        return value
+      })
     this.pending.add(work)
-    void work.then(() => this.pending.delete(work), () => this.pending.delete(work))
+    void work.then(
+      () => this.pending.delete(work),
+      () => this.pending.delete(work)
+    )
     const interrupted = Promise.withResolvers<never>()
     const onAbort = (): void => interrupted.reject(this.cancellation.signal.reason)
     this.cancellation.signal.addEventListener('abort', onAbort, { once: true })
-    if (this.cancellation.signal.aborted) { onAbort() }
+    if (this.cancellation.signal.aborted) {
+      onAbort()
+    }
     try {
       const value = await Promise.race([work, interrupted.promise])
       this.checkpoint()
@@ -122,10 +174,13 @@ export class ProfileSwitchBudget {
   }
 
   async settle(): Promise<void> {
-    while (this.pending.size) { await Promise.allSettled(this.pending) }
+    while (this.pending.size) {
+      await Promise.allSettled(this.pending)
+    }
   }
 
   async completeCleanup(work: Promise<void>, onUnsettled: () => void): Promise<void> {
+    ;(cleanupOwners ??= new Set()).add(this)
     const grace = setTimeout(onUnsettled, 30_000)
     grace.unref()
     try {
@@ -133,6 +188,7 @@ export class ProfileSwitchBudget {
       await work
     } finally {
       clearTimeout(grace)
+      cleanupOwners?.delete(this)
     }
   }
 
@@ -143,19 +199,29 @@ export class ProfileSwitchBudget {
   }
 
   finish(): void {
-    if (this.finished) { return }
+    if (this.finished) {
+      return
+    }
     this.finished = true
     clearTimeout(this.expiration)
     this.caller?.removeEventListener('abort', this.onCallerAbort)
-    if (active?.progress === this.progress) { active = undefined }
+    if (active?.progress === this.progress) {
+      active = undefined
+    }
     this.publish()
   }
 
   private publish(): void {
+    if (this.terminalQuit) {
+      return
+    }
     for (const window of getProfileUIWindows()) {
       try {
         if (!window.webContents.isDestroyed()) {
-          window.webContents.send('orcaProfiles:switchProgress', active?.progress === this.progress ? this.progress : null)
+          window.webContents.send(
+            'orcaProfiles:switchProgress',
+            active?.progress === this.progress ? this.progress : null
+          )
         }
       } catch (error) {
         console.warn('[profiles] Switch progress delivery failed:', error)

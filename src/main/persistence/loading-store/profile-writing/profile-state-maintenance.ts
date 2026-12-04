@@ -18,17 +18,34 @@ export type ProfileStateMaintenanceOptions = {
 
 export type ProfilePersistenceDisposition = 'writable' | 'held' | 'indeterminate' | 'finalized'
 let dispositions: WeakMap<StoreRuntimeState, ProfilePersistenceDisposition> | undefined
+let terminalMaintenanceOwners: WeakSet<StoreRuntimeState> | undefined
 
-function markDisposition(runtime: StoreRuntimeState, disposition: ProfilePersistenceDisposition): void {
+/** Stops a switch's late maintenance resumption without closing its still-owned authority. */
+export function sealProfileStateMaintenanceForQuit(runtime: StoreRuntimeState): void {
+  ;(terminalMaintenanceOwners ??= new WeakSet()).add(runtime)
+}
+
+function markDisposition(
+  runtime: StoreRuntimeState,
+  disposition: ProfilePersistenceDisposition
+): void {
   ;(dispositions ??= new WeakMap()).set(runtime, disposition)
 }
 
 /** A resumption is positive proof only after every owner-side resumption step completed. */
-export function getProfileStateMaintenanceDisposition(runtime: StoreRuntimeState): ProfilePersistenceDisposition {
-  if (runtime.quitFlushStarted) { return 'finalized' }
+export function getProfileStateMaintenanceDisposition(
+  runtime: StoreRuntimeState
+): ProfilePersistenceDisposition {
+  if (runtime.quitFlushStarted || terminalMaintenanceOwners?.has(runtime)) {
+    return 'finalized'
+  }
   const disposition = dispositions?.get(runtime)
-  if (disposition === 'indeterminate') { return disposition }
-  if (runtime.writesFrozen || runtime.profileMaintenancePending) { return 'held' }
+  if (disposition === 'indeterminate') {
+    return disposition
+  }
+  if (runtime.writesFrozen || runtime.profileMaintenancePending) {
+    return 'held'
+  }
   return disposition ?? 'writable'
 }
 
@@ -70,7 +87,12 @@ export function beginProfileStateMaintenance(
   domains: StoreDomains,
   options: ProfileStateMaintenanceOptions = {}
 ): Promise<ProfileStateMaintenance> {
-  if (runtime.profileMaintenancePending || runtime.quitFlushStarted || runtime.writesFrozen) {
+  if (
+    runtime.profileMaintenancePending ||
+    runtime.quitFlushStarted ||
+    runtime.writesFrozen ||
+    terminalMaintenanceOwners?.has(runtime)
+  ) {
     return Promise.reject(new Error('Profile persistence is already stopped for maintenance'))
   }
   markDisposition(runtime, 'held')
@@ -82,6 +104,9 @@ export function beginProfileStateMaintenance(
   suspendGithubCachePersistence(runtime)
   const resumePreference = runtime.activeViewPreference.pauseForMaintenance()
   const resumeScheduling = () => {
+    if (runtime.quitFlushStarted || terminalMaintenanceOwners?.has(runtime)) {
+      throw new Error('Profile persistence cannot resume after finalization')
+    }
     markDisposition(runtime, 'indeterminate')
     runtime.writesFrozen = false
     runtime.profileMaintenancePending = false
@@ -102,13 +127,18 @@ export function beginProfileStateMaintenance(
     let consumed = false
     return {
       resume: async () => {
-        if (consumed || runtime.quitFlushStarted || !runtime.profileMaintenancePending) {
+        if (
+          consumed ||
+          runtime.quitFlushStarted ||
+          terminalMaintenanceOwners?.has(runtime) ||
+          !runtime.profileMaintenancePending
+        ) {
           throw new Error('Profile persistence cannot resume after finalization')
         }
         consumed = true
         markDisposition(runtime, 'indeterminate')
         await authority.resume()
-        if (runtime.quitFlushStarted) {
+        if (runtime.quitFlushStarted || terminalMaintenanceOwners?.has(runtime)) {
           await runtime.profileStateAuthority?.close?.()
           throw new Error('Profile persistence finalized during maintenance admission')
         }
@@ -129,8 +159,11 @@ export function beginProfileStateMaintenance(
     if (!restored) {
       markDisposition(runtime, 'indeterminate')
       runtime.writesFrozen = true
-      try { await runtime.profileStateAuthority?.close?.() }
-      catch (closeError) { console.error('[profile-maintenance] Failed authority close:', closeError) }
+      try {
+        await runtime.profileStateAuthority?.close?.()
+      } catch (closeError) {
+        console.error('[profile-maintenance] Failed authority close:', closeError)
+      }
     }
     throw error
   })
@@ -145,8 +178,13 @@ async function canResumeFailedMaintenance(
   error: unknown
 ): Promise<boolean> {
   try {
+    if (runtime.quitFlushStarted || terminalMaintenanceOwners?.has(runtime)) {
+      return false
+    }
     await drainProfileFileWork(runtime)
     if (
+      runtime.quitFlushStarted ||
+      terminalMaintenanceOwners?.has(runtime) ||
       options.flush === false ||
       runtime.writesFrozen ||
       profileStateWriterFailureOutcome(error) === 'indeterminate'
@@ -157,10 +195,14 @@ async function canResumeFailedMaintenance(
     if (authority?.asynchronous) {
       authority.assertWritable()
     }
-    await (authority?.pauseForMaintenance
-      ? (await authority.pauseForMaintenance()).resume()
-      : authority?.assertCurrentRevision?.())
-    return true
+    const maintenance = authority?.pauseForMaintenance
+      ? await authority.pauseForMaintenance()
+      : undefined
+    if (runtime.quitFlushStarted || terminalMaintenanceOwners?.has(runtime)) {
+      return false
+    }
+    await (maintenance ? maintenance.resume() : authority?.assertCurrentRevision?.())
+    return !runtime.quitFlushStarted && !terminalMaintenanceOwners?.has(runtime)
   } catch {
     return false
   }
