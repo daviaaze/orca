@@ -23,15 +23,20 @@ it('cancels before commit through the existing rollback and preserves outgoing o
 
 it('accepts a request immediately before browser teardown and never retires the outgoing guest', async () => {
   let teardownStarted = false
-  browser.prepare.mockImplementation(async (
-    _incoming: unknown, _settings: unknown, _tabs: unknown, _signal: AbortSignal,
-    beforeTeardown: () => void
-  ) => {
-    const progress = readActiveProfileSwitch()
-    expect(cancelActiveProfileSwitch(destination, progress?.requestId ?? '')).toBe(true)
-    beforeTeardown()
-    teardownStarted = true
-  })
+  browser.prepare.mockImplementation(
+    async (
+      _incoming: unknown,
+      _settings: unknown,
+      _tabs: unknown,
+      _signal: AbortSignal,
+      beforeTeardown: () => void
+    ) => {
+      const progress = readActiveProfileSwitch()
+      expect(cancelActiveProfileSwitch(destination, progress?.requestId ?? '')).toBe(true)
+      beforeTeardown()
+      teardownStarted = true
+    }
+  )
   await expect(swapActiveProfile(destination)).rejects.toThrow('orca_profile_switch_canceled')
   expect(teardownStarted).toBe(false)
   expect(index.getOrcaProfileListState(directory).activeProfileId).toBe('local-default')
@@ -41,14 +46,19 @@ it('accepts a request immediately before browser teardown and never retires the 
 it('closes cancellation synchronously at teardown, before its progress frame arrives', async () => {
   const entered = Promise.withResolvers<void>()
   const gate = Promise.withResolvers<void>()
-  browser.prepare.mockImplementation(async (
-    _incoming: unknown, _settings: unknown, _tabs: unknown, _signal: AbortSignal,
-    beforeTeardown: () => void
-  ) => {
-    beforeTeardown()
-    entered.resolve()
-    await gate.promise
-  })
+  browser.prepare.mockImplementation(
+    async (
+      _incoming: unknown,
+      _settings: unknown,
+      _tabs: unknown,
+      _signal: AbortSignal,
+      beforeTeardown: () => void
+    ) => {
+      beforeTeardown()
+      entered.resolve()
+      await gate.promise
+    }
+  )
   const operation = swapActiveProfile(destination)
   try {
     await entered.promise
@@ -68,13 +78,18 @@ it('closes cancellation synchronously at teardown, before its progress frame arr
 it('still expires the deadline after closing user Cancel, without calling it a clean cancellation', async () => {
   let now = Date.now()
   vi.spyOn(Date, 'now').mockImplementation(() => now)
-  browser.prepare.mockImplementation(async (
-    _incoming: unknown, _settings: unknown, _tabs: unknown, _signal: AbortSignal,
-    beforeTeardown: () => void
-  ) => {
-    beforeTeardown()
-    now += 60_001
-  })
+  browser.prepare.mockImplementation(
+    async (
+      _incoming: unknown,
+      _settings: unknown,
+      _tabs: unknown,
+      _signal: AbortSignal,
+      beforeTeardown: () => void
+    ) => {
+      beforeTeardown()
+      now += 60_001
+    }
+  )
   await expect(swapActiveProfile(destination)).rejects.toThrow('orca_profile_persistence_timeout')
   expect(browser.restore).toHaveBeenCalledOnce()
   expect(index.getOrcaProfileListState(directory).activeProfileId).toBe('local-default')
@@ -87,7 +102,10 @@ it('does not roll back when cancellation races the committed disk owner', async 
   let cancelAccepted: boolean | undefined
   native.apply.mockImplementation(() => {
     observed = readActiveProfileSwitch()
-    cancelAccepted = cancelActiveProfileSwitch(destination, readActiveProfileSwitch()?.requestId ?? '')
+    cancelAccepted = cancelActiveProfileSwitch(
+      destination,
+      readActiveProfileSwitch()?.requestId ?? ''
+    )
     cancellation.abort()
   })
   await swapActiveProfile(destination, { signal: cancellation.signal })

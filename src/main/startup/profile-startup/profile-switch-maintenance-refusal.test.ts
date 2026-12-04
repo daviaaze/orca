@@ -12,8 +12,9 @@ it('joins a rejected acquisition and permits a durable write only after the outg
     cancellation.abort()
     return acquire(options)
   })
-  await expect(swapActiveProfile(destination, { signal: cancellation.signal }))
-    .rejects.toThrow('orca_profile_switch_canceled')
+  await expect(swapActiveProfile(destination, { signal: cancellation.signal })).rejects.toThrow(
+    'orca_profile_switch_canceled'
+  )
   runProfileOperation(() => outgoing.updateUI({ activeView: 'settings' }))
   await outgoing.flushPendingOrThrowAsync()
   expect(outgoing.hasUnpersistedChanges()).toBe(false)

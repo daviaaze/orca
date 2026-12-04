@@ -68,21 +68,22 @@ export async function prepareProfileSwitch(
   // A failed speculative open can retain handles too, so protect both profiles before opening it.
   markOrcaProfileOpenedThisRun(activeProfileId)
   markOrcaProfileOpenedThisRun(newProfileId)
-  const destination = await budget.run((signal) =>
-    createActiveProfileStateStore({
-      userDataPath,
-      dataFile: getOrcaProfileDataFile(newProfileId, userDataPath),
-      databaseFile: getOrcaProfileStateDatabaseFile(newProfileId, userDataPath),
-      profileId: newProfileId,
-      deferProfileBindings: true,
-      runtime: 'desktop',
-      initializeHomeWorkspace: !state.isServeMode,
-      onboardingAgentSurfaceLaunch: isBackgroundLaunch() ? 'background' : 'interactive',
-      storageAuthority: state.isServeMode ? 'runtime' : 'desktop',
-      onPersistenceFailure: reportProfileStateWriteFailure,
-      onPersistenceSaveDelayChanged: reportProfileStateSaveDelay,
-      signal
-    }),
+  const destination = await budget.run(
+    (signal) =>
+      createActiveProfileStateStore({
+        userDataPath,
+        dataFile: getOrcaProfileDataFile(newProfileId, userDataPath),
+        databaseFile: getOrcaProfileStateDatabaseFile(newProfileId, userDataPath),
+        profileId: newProfileId,
+        deferProfileBindings: true,
+        runtime: 'desktop',
+        initializeHomeWorkspace: !state.isServeMode,
+        onboardingAgentSurfaceLaunch: isBackgroundLaunch() ? 'background' : 'interactive',
+        storageAuthority: state.isServeMode ? 'runtime' : 'desktop',
+        onPersistenceFailure: reportProfileStateWriteFailure,
+        onPersistenceSaveDelayChanged: reportProfileStateSaveDelay,
+        signal
+      }),
     (destination) => captureDestination(destination.store)
   )
   const incoming: ActiveOrcaProfileState = {
