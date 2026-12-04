@@ -77,6 +77,8 @@ export async function finishQuitTeardown(input: {
   workerStoreDeadlineMs: number
   shutdownDiagnostics: () => Promise<unknown>
   diagnosticsDeadlineMs?: number | null
+  /** A pending profile owner switches to terminal/no-save before any post-deadline store closes. */
+  onTeardownDeadline?: () => void
 }): Promise<{ teardownsFulfilled: boolean }> {
   const rejected = new Set<string>()
   const pendingTeardowns = await settleTeardownWithinDeadline(
@@ -90,6 +92,7 @@ export async function finishQuitTeardown(input: {
     input.deadlineMs
   )
   if (pendingTeardowns.length > 0) {
+    input.onTeardownDeadline?.()
     console.warn('[shutdown] Quit teardown deadline reached', { pendingTeardowns })
   }
   await Promise.all([

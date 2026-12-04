@@ -19,7 +19,7 @@ import { installWindowAllClosedHandler } from './window-all-closed-quit-handler'
 import { mainProcessState as state } from '../main-process-state'
 import { isDevParentShutdownRequested } from '../configure-process'
 import { fenceDesktopCore } from '../../core-desktop/desktop-core-quit-fence'
-import { settleProfileStoreOperationsBeforeQuit } from '../profile-startup/profile-store-exclusion'
+import { ProfileQuitJoin } from './profile-quit-join'
 
 // First will-quit pass awaits teardown; the re-fired pass must exit without starting writes again.
 let daemonDisconnectDone = false
@@ -76,19 +76,13 @@ function retireBrowsers(): NamedQuitTeardown[] {
     await state.core.runtime?.getOffscreenBrowserBackend()?.destroyAll?.()
     await state.core.runtime?.getAgentBrowserBridge()?.destroyAllSessions()
   })()
-  // Local SSH browser routes own loopback listeners and ssh -N -D children that must not outlive the app (P2-4).
-  const localSshRouteShutdown =
-    import('../../browser/routing/local-host-partitions/local-ssh-browser-route')
-      .then((routes) => routes.closeAllLocalSshBrowserRoutes())
-      .catch(() => {})
   browserManager.setBrowserGuestStateChangedListener(null)
   browserManager.setWindowPageRowChangedListener(null)
   browserManager.setOffscreenTabOpener(null)
   browserManager.setServerPagePopupPresenter(null)
   return [
     { name: 'browser', promise: browserShutdown },
-    { name: 'browser-session-cookies', promise: browserSessionCookieFlush },
-    { name: 'local-ssh-browser-routes', promise: localSshRouteShutdown }
+    { name: 'browser-session-cookies', promise: browserSessionCookieFlush }
   ]
 }
 
@@ -102,6 +96,7 @@ function installWillQuitHandler(): void {
     if (!quitTeardownStartGate.tryStart(event)) {
       return
     }
+    const profileQuit = new ProfileQuitJoin()
     // Not awaited: signals catalog git to stop without delaying quit; the startup sweep catches leftovers.
     void import('../../plugins/installation/plugin-git-repository')
       .then(({ abortPluginGitForShutdown }) => abortPluginGitForShutdown())
@@ -109,13 +104,12 @@ function installWillQuitHandler(): void {
     const updateQuitInProgress = isQuittingForUpdate()
     void (async () => {
       try {
-        await settleProfileStoreOperationsBeforeQuit()
         const { beginDesktopCoreShutdown } =
           await import('../../core-desktop/desktop-core-shutdown')
         const coreTeardowns = beginDesktopCoreShutdown(
           state.core,
           {
-            store: state.store,
+            store: profileQuit.store,
             releaseAdmission: () => {
               state.profileStateAdmission?.release()
               state.profileStateAdmission = undefined
@@ -124,6 +118,7 @@ function installWillQuitHandler(): void {
           updateQuitInProgress ? 'update' : 'quit',
           {
             afterPushStopped: () => stopNativeObserversAndTray(updateQuitInProgress),
+            profileQuit,
             retireBrowsers,
             stopUsageBackend: () => state.backend?.stop(),
             retireBrowserClientHosts: () => {
@@ -151,6 +146,14 @@ function installWillQuitHandler(): void {
         // Bound unsettled transports so quit cannot hang (#9447); atomic swaps preserve old files if a debounce is lost.
         const { teardownsFulfilled } = await finishQuitTeardown({
           teardowns: [
+            { name: 'profile-operations', promise: profileQuit.ready },
+            // Loopback listeners/ssh -N -D children must not outlive Orca (P2-4), even if a profile writer cannot join.
+            {
+              name: 'local-ssh-browser-routes',
+              promise: import('../../browser/routing/local-host-partitions/local-ssh-browser-route')
+                .then((routes) => routes.closeAllLocalSshBrowserRoutes())
+                .catch(() => {})
+            },
             ...coreTeardowns,
             // Set by afterPushStopped above; quit observes the helper's exit.
             { name: 'menu-bar-helper', promise: waitForMacMenuBarRetirement() },
@@ -162,8 +165,13 @@ function installWillQuitHandler(): void {
             }
           ],
           deadlineMs: quitTeardownDeadlineMs(updateQuitInProgress),
+          onTeardownDeadline: () => profileQuit.abandonPending(),
           // After the teardown, so they save every write it accepted; each never rejects.
           closeDataStores: async () => {
+            // The named deadline never grants permission to close an exclusive owner's live writers.
+            if (!profileQuit.settled) {
+              return
+            }
             const [
               { closeBrowserExtensionProfileDocumentStores },
               { closeBrowserExtensionProfileStateStore }
@@ -177,6 +185,9 @@ function installWillQuitHandler(): void {
             ])
           },
           closeWorkerStores: async () => {
+            if (!profileQuit.settled) {
+              return
+            }
             const { closeEnvironmentStore } =
               await import('../../../shared/remote-runtime/host-store/runtime-environment-store-worker-client')
             await closeEnvironmentStore()
@@ -204,6 +215,7 @@ function installWillQuitHandler(): void {
       } catch (error) {
         console.error('[quit] Desktop core shutdown failed:', error)
       } finally {
+        profileQuit.finish()
         daemonDisconnectDone = true
         app.quit()
       }

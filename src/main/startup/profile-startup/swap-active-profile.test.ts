@@ -51,7 +51,9 @@ vi.mock('../../browser/sessions/browser-profile-cutover', () => ({
     prepare = browserLifecycle.prepare
     restore = browserLifecycle.restore
     restoreContext = async (): Promise<void> => {}
-    get outgoingContextReady(): boolean { return true }
+    get outgoingContextReady(): boolean {
+      return true
+    }
     publish = browserLifecycle.publish
     get recreateOutgoingWindows(): boolean {
       return browserLifecycle.recreate
@@ -67,7 +69,7 @@ vi.mock('./profile-store-exclusion', async (importOriginal) => {
   const actual = await importOriginal<typeof ProfileStoreExclusion>()
   return {
     ...actual,
-    holdProfileStoreRecovery: (owner: object) => {
+    holdProfileStoreRecovery: (owner: ProfileStoreExclusion.ProfileStoreRecoveryOwner) => {
       const release = actual.holdProfileStoreRecovery(owner)
       recoveryReleases.add(release)
       return release
@@ -196,7 +198,9 @@ afterEach(async () => {
   profileOperations.pauseProfileOperations().resume()
   await closeTestStores()
   // Production recovery seals survive until exit; closed fixture stores model independent processes.
-  for (const release of recoveryReleases) { release() }
+  for (const release of recoveryReleases) {
+    release()
+  }
   recoveryReleases.clear()
   clearMigrationUnsupportedPty('failed-destination')
   rmSync(directory, { recursive: true, force: true })

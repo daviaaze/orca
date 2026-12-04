@@ -34,6 +34,7 @@ import {
   freezeProfileStateWrites,
   freezeProfileStateWritesAsync,
   getProfileStateMaintenanceDisposition,
+  sealProfileStateMaintenanceForQuit,
   type ProfilePersistenceDisposition,
   type ProfileStateMaintenanceOptions
 } from './profile-writing/profile-state-maintenance'
@@ -290,6 +291,10 @@ export class Store {
     options?: ProfileStateMaintenanceOptions
   ): Promise<ProfileStateMaintenance> {
     return beginProfileStateMaintenance(this.runtime, this.domains, options)
+  }
+
+  sealProfileMaintenanceForQuit(): void {
+    sealProfileStateMaintenanceForQuit(this.runtime)
   }
 
   freezeWritesAsync(): Promise<void> {

@@ -7,6 +7,7 @@ import type { BrowserNetworkTunnelOpen } from '../../../../shared/browser/networ
 import type { SshTargetSummary } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import { openExecutionRouteSocketAsDuplex } from '../../network/tunnels/execution-route-socket-duplex'
 import { RemoteBrowserSocksServer } from '../../network/tunnels/remote-browser-socks-server'
+import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
 
 /** Any registered target may carry a route, including the runtime-owned ones recipes connect. */
 export function requireLocalSshBrowserRouteTarget(
@@ -193,19 +194,36 @@ export async function retainLocalSshBrowserRoute(
   targetId: string,
   dependencies?: LocalSshBrowserRouteDependencies
 ): Promise<{ host: '127.0.0.1'; port: number }> {
+  if (isHostShuttingDown()) {
+    throw new Error('browser_local_route_closed')
+  }
   let route = routesByTargetId.get(targetId)
   if (!route) {
-    route = new LocalSshBrowserRoute(targetId, dependencies ?? (await defaultDependencies()))
+    const resolved = dependencies ?? (await defaultDependencies())
+    if (isHostShuttingDown()) {
+      throw new Error('browser_local_route_closed')
+    }
+    route = new LocalSshBrowserRoute(targetId, resolved)
     routesByTargetId.set(targetId, route)
   }
   try {
     const address = await route.listen()
+    if (isHostShuttingDown()) {
+      throw new Error('browser_local_route_closed')
+    }
     return { host: '127.0.0.1', port: address.port }
   } catch (error) {
-    if (routesByTargetId.get(targetId) === route) {
+    const quitting = isHostShuttingDown()
+    // Keep a terminally closed route registered until the named quit join has captured its close.
+    if (!quitting && routesByTargetId.get(targetId) === route) {
       routesByTargetId.delete(targetId)
     }
-    void route.close().catch(() => {})
+    const closing = route.close()
+    if (quitting) {
+      await closing
+      throw new Error('browser_local_route_closed', { cause: error })
+    }
+    void closing.catch(() => {})
     throw error
   }
 }
