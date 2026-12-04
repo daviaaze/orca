@@ -4,7 +4,7 @@
     "separateTitle": "What a profile separates",
     "separate": "Projects, worktrees, settings, layout and the in-app browser.",
     "sharedTitle": "What is shared in this Orca",
-    "shared": "Paired devices, remote servers, bots and chats, the AI vault and background terminals.",
+    "shared": "Paired devices, remote servers, bots and chats, the AI vault and background terminals. These services and their credentials are not isolated by profiles.",
     "isolation": "For independent stores, use a separate Orca launcher or data store.",
     "description": "Profiles organize this Orca. Some services remain shared.",
     "arrived": "Now in {{name}}",
@@ -48,10 +48,10 @@
     "terminalsWarning": "Background terminals are shared and are not stopped when a profile is deleted.",
     "deleting": "Deleting…",
     "profiles": "Profiles",
-    "goProfiles": "Choose another profile",
-    "signOut": "Open account settings",
     "browserEmpty": "The browser is paused",
-    "staleBlocker": "This tab or profile changed. Try switching again."
+    "staleBlocker": "This tab or profile changed. Try switching again.",
+    "desktopOnly": "Profile management is available in the Orca desktop app.",
+    "browserTab": "Browser tab"
   },
   "agentLaunch": {
     "connectSsh": "Connect to this workspace’s SSH host, then try again.",
@@ -3031,7 +3031,6 @@
         },
         "orca": {
           "profiles": {
-            "612f7f6861": "Failed to create profile",
             "319d7cf39b": "Cloud profile created",
             "d6e764e7db": "Reconnect this profile",
             "f0c9e11a6d": "Failed to create cloud profile",
@@ -3042,9 +3041,7 @@
             "a37b5e6d37": "Signed out of Orca",
             "83600521e7": "Failed to sign out",
             "76deec8f58": "Failed to switch organization",
-            "7d4bc516ee": "Failed to switch profile",
             "f518e89aa5": "Project already exists in that profile",
-            "f03ae7f27b": "Failed to transfer project",
             "signInTimedOut": "Sign-in timed out"
           }
         },
@@ -32250,7 +32247,6 @@
   },
   "orcaProfiles": {
     "switcher": {
-      "menu": "Profiles",
       "new": "New profile",
       "defaultName": "New Profile",
       "defaultNameNumbered": "New Profile {{number}}",
@@ -32260,11 +32256,8 @@
     },
     "manage": {
       "title": "Profiles",
-      "description": "Separate sets of projects and settings in this Orca. Switching does not restart it.",
       "deleteTitle": "Delete profile “{{name}}”?",
       "deleteDescription": "Orca deletes this profile’s project list, settings and in-app browser data from this computer. Project folders and worktrees stay on disk. This cannot be undone.",
-      "deleteTerminalsWarning": "Terminals still running in this profile are not stopped. Close them first.",
-      "deleting": "Deleting…",
       "deleteConfirm": "Delete profile",
       "renameTitle": "Rename profile",
       "createDescription": "It starts empty, with its own projects and settings.",
@@ -32272,10 +32265,6 @@
       "nameTaken": "Another profile already has this name.",
       "save": "Save",
       "create": "Create profile",
-      "deleteBlockedActive": "Switch to another profile to delete this one.",
-      "deleteBlockedDefault": "The default profile can’t be deleted.",
-      "deleteBlockedSignedIn": "Sign out of this profile to delete it.",
-      "deleteBlockedRestart": "Restart Orca to delete this profile. It has been open since Orca started.",
       "listCaption": "Profiles in this Orca",
       "activeChip": "Active",
       "signedInAs": "Signed in as {{email}}",
@@ -32289,9 +32278,7 @@
       "keywordDelete": "delete",
       "keywordSwitch": "switch",
       "keywordWork": "work",
-      "keywordPersonal": "personal",
-      "renameFailed": "Failed to rename profile",
-      "deleteFailed": "Failed to delete profile"
+      "keywordPersonal": "personal"
     }
   },
   "chats": {

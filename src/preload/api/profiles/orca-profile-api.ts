@@ -27,7 +27,6 @@ import type {
   SelectOrcaProfileOrgResult,
   SignOutCurrentOrcaProfileResult,
   SwitchOrcaProfileArgs,
-  SwitchOrcaProfileResult,
   TransferOrcaProfileProjectArgs,
   TransferOrcaProfileProjectResult
 } from '../../../shared/orca-profiles/orca-profiles'
@@ -42,7 +41,8 @@ import type {
 import type {
   OrcaProfileSwitchProgress,
   ProfileActionResult,
-  ResolveProfileBrowserBlockerResult
+  ResolveProfileBrowserBlockerResult,
+  SwitchOrcaProfileResult
 } from '../../../shared/orca-profiles/profile-action-result'
 
 export type OrcaProfileApi = {
@@ -65,9 +65,11 @@ export type OrcaProfileApi = {
   cancelSwitch: (profileId: string) => Promise<boolean>
   switchProgress: () => Promise<OrcaProfileSwitchProgress | null>
   onSwitchProgress: (callback: (progress: OrcaProfileSwitchProgress | null) => void) => () => void
+  onBrowserRestartRequired: (callback: () => void) => () => void
   resolveBrowserBlocker: (
     id: string,
-    action: 'show' | 'close'
+    action: 'show' | 'close',
+    targetProfileId: string
   ) => Promise<ResolveProfileBrowserBlockerResult>
   /** Fires in every window once an in-process switch committed; each window reloads itself on receipt. */
   onProfileSwitched: (callback: (warning?: boolean) => void) => () => void

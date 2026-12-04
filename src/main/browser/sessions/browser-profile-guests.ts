@@ -40,7 +40,7 @@ export function protectedBrowserProfileGuests(
           bridge?.isRoutedPage(pageId) ||
           bridge?.holdsPageNetworkState(pageId)))
     )
-      return true
+      {return true}
     return false
   })
 }

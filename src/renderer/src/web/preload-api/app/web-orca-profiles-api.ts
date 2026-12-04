@@ -47,6 +47,7 @@ export function createWebOrcaProfilesApi(): Partial<PreloadApi> {
       cancelSwitch: async () => false,
       switchProgress: async () => null,
       onSwitchProgress: () => noopUnsubscribe,
+      onBrowserRestartRequired: () => noopUnsubscribe,
       resolveBrowserBlocker: async () => ({
         status: 'refused',
         code: 'orca_profiles_unavailable_in_browser'

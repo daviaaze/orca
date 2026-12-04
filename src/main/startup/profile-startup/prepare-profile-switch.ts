@@ -1,7 +1,5 @@
-import {
-  getOrcaProfileListState,
-  type ActiveOrcaProfileState
-} from '../../orca-profiles/profile-index-store'
+import type { ActiveOrcaProfileState } from '../../orca-profiles/profile-index-store'
+import type { OrcaProfileListState } from '../../../shared/orca-profiles/orca-profiles'
 import {
   getOrcaProfileDataFile,
   getOrcaProfileStateDatabaseFile,
@@ -26,24 +24,41 @@ import type { SwapActiveProfileOptions } from './swap-active-profile'
 export async function prepareProfileSwitch(
   newProfileId: string,
   options: SwapActiveProfileOptions,
-  budget: ProfileSwitchBudget
+  budget: ProfileSwitchBudget,
+  list: OrcaProfileListState
 ) {
   const currentStore = state.store && captureProfileStore(state.store)
   const outgoing = state.activeOrcaProfile
-  if (!currentStore || !outgoing) throw new Error('[profile-swap] store not initialized')
-  if (state.isQuitting) throw new Error('orca_profile_switch_quitting')
-  if (!browserProfileOperationsAllowed()) throw new Error('orca_browser_profile_switch_pending')
-  const { profiles, activeProfileId } = getOrcaProfileListState()
-  if (activeProfileId === newProfileId) return null
+  if (!currentStore || !outgoing) {
+    throw new Error('[profile-swap] store not initialized')
+  }
+  if (state.isQuitting) {
+    throw new Error('orca_profile_switch_quitting')
+  }
+  if (!browserProfileOperationsAllowed()) {
+    throw new Error('orca_browser_profile_switch_pending')
+  }
+  const { profiles, activeProfileId } = list
+  if (activeProfileId === newProfileId) {
+    return null
+  }
   const target = profiles.find((profile) => profile.id === newProfileId)
   assertManagedProfileSelection(target)
-  if (!target) throw new Error(`[profile-swap] unknown target profile: ${newProfileId}`)
+  if (!target) {
+    throw new Error(`[profile-swap] unknown target profile: ${newProfileId}`)
+  }
   const userDataPath = getProfileUserDataPath()
   recoverPendingProfileProjectMoves(userDataPath, newProfileId, {
-    liveProfileIds: new Set([outgoing.profile.id])
+    liveProfileIds: new Set([outgoing.profile.id]),
+    liveSource: () =>
+      currentStore.getProfileId() === outgoing.profile.id
+        ? { profileId: outgoing.profile.id, repos: currentStore.getRepos() }
+        : undefined
   })
   const retirement = getProfileStoreRetirement(newProfileId)
-  if (retirement) await budget.run(() => retirement)
+  if (retirement) {
+    await budget.run(() => retirement)
+  }
   await budget.run((signal) => currentStore.flushPendingOrThrowAsync({ signal }))
   await budget.run(async () => {
     await options.onBeforeSwap?.()

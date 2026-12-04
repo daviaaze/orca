@@ -17,6 +17,8 @@ import {
   ORCA_UPDATER_QUIT_AND_INSTALL_ABORTED_EVENT
 } from '../../shared/updater/updater-renderer-events'
 import { holdProfileSessionWrites, resumeProfileSessionWrites } from './profile-session-writes'
+import { holdProfileCheckpointPurpose } from '../../shared/orca-profiles/profile-checkpoint-purpose'
+import { holdProfileInput } from '../../shared/orca-profiles/profile-input-hold'
 export async function awaitBeforeUnloadCheckpoint(): Promise<void> {
   const result: { ok?: unknown } = await ipcRenderer.invoke('app:await-before-unload-checkpoint')
   if (result?.ok !== true) {
@@ -73,17 +75,16 @@ const nativeUnloadRequests = new Set<string>()
 let preparedNativeUnload: string | undefined
 const inputHolds = new Set<string>()
 let releaseHeldInput: (() => void) | undefined
+const profileCheckpointPurposes = new Map<string, () => void>()
+ipcRenderer.on('orcaProfiles:switchProgress', (_event, progress: unknown) => {
+  if (progress !== null) {return}
+  for (const release of profileCheckpointPurposes.values()) {release()}
+  profileCheckpointPurposes.clear()
+})
 
 function holdUpdateInput(requestId: string): void {
   inputHolds.add(requestId)
-  const root = document.getElementById('root')
-  if (root && !releaseHeldInput) {
-    const previous = root.inert
-    root.inert = true
-    releaseHeldInput = () => {
-      root.inert = previous
-    }
-  }
+  if (!releaseHeldInput) {releaseHeldInput = holdProfileInput('preload-native-unload')}
 }
 
 function releaseUpdateInput(requestId: string): void {
@@ -113,6 +114,10 @@ ipcRenderer.on('app:prepare-native-unload', (_event, requestId: unknown, purpose
   }
   if (purpose === 'profile-switch') {
     holdUpdateInput(requestId)
+    profileCheckpointPurposes.set(
+      requestId,
+      holdProfileCheckpointPurpose(requestId, 'profile-switch')
+    )
   }
   nativeUnloadRequests.add(requestId)
   const drained =
@@ -137,6 +142,7 @@ ipcRenderer.on('app:prepare-native-unload', (_event, requestId: unknown, purpose
       )
     })
     .catch((error: unknown) => {
+      console.warn('[native-unload] Checkpoint failed:', error)
       releaseUpdateInput(requestId)
       if (purpose === 'profile-switch') {
         resumeProfileSessionWrites(requestId)
@@ -148,6 +154,8 @@ ipcRenderer.on('app:prepare-native-unload', (_event, requestId: unknown, purpose
         publishShutdownCheckpointFailureReason(formatShutdownCheckpointFailureReason(error))
         window.dispatchEvent(new Event(ORCA_NATIVE_UNLOAD_FAILED_EVENT))
       }
+      profileCheckpointPurposes.get(requestId)?.()
+      profileCheckpointPurposes.delete(requestId)
       ipcRenderer.send('app:native-unload-prepared', { requestId, ok: false })
     })
 })
@@ -159,6 +167,8 @@ ipcRenderer.on('app:native-unload-canceled', (_event, requestId: unknown) => {
   }
   releaseUpdateInput(requestId)
   resumeProfileSessionWrites(requestId)
+  profileCheckpointPurposes.get(requestId)?.()
+  profileCheckpointPurposes.delete(requestId)
   const pending = nativeUnloadRequests.delete(requestId)
   if (pending || preparedNativeUnload === requestId) {
     preparedNativeUnload = undefined

@@ -51,20 +51,28 @@ export function registerOrcaProfileSwitchIpcBridge(unsubs: (() => void)[]): void
     console.warn('[profile-swap] Could not read the profile completion notice:', error)
   }
   const api = window.api.orcaProfiles
+  if (typeof api?.onBrowserRestartRequired === 'function') {
+    unsubs.push(
+      api.onBrowserRestartRequired(() => useAppStore.setState({ orcaProfileBrowserPaused: true }))
+    )
+  }
   if (typeof api?.onSwitchProgress === 'function') {
     let received = false
     unsubs.push(
       api.onSwitchProgress((progress) => {
         received = true
         useAppStore.setState({ orcaProfileProgress: progress })
-        if (progress?.phase === 'opening')
+        if (progress?.phase === 'opening') {
           window.sessionStorage.setItem(PROFILE_ARRIVAL_KEY, progress.name)
+        }
       })
     )
     void api
       .switchProgress()
       .then((progress) => {
-        if (!received) useAppStore.setState({ orcaProfileProgress: progress })
+        if (!received) {
+          useAppStore.setState({ orcaProfileProgress: progress })
+        }
       })
       .catch((error: unknown) => console.warn('[profiles] Could not read switch progress:', error))
   }

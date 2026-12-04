@@ -13,11 +13,14 @@ import {
   getOrcaProfileStateDatabaseFile,
   getProfileUserDataPath
 } from '../profile-storage-paths'
+import { getDefaultOnboardingState } from '../../../shared/onboarding/onboarding-defaults'
+import { FEATURE_TIP_SEEN_IDS } from '../../../shared/feature-education/feature-tips'
 
 export function initializeNewOrcaProfileState(
   profileId: string,
   telemetry: GlobalSettings['telemetry'],
-  userDataPath = getProfileUserDataPath()
+  userDataPath = getProfileUserDataPath(),
+  options: { skipOptionalEducation?: boolean } = {}
 ): void {
   if (!isSqliteAvailable()) {
     throw new Error('Creating profile state requires the bundled Orca runtime.')
@@ -60,6 +63,21 @@ export function initializeNewOrcaProfileState(
       expectedLegacyJson: undefined,
       serializedState: JSON.stringify({
         ...initialState,
+        ...(options.skipOptionalEducation
+          ? {
+              // A later profile skips optional introductions, not consent, policy or agent setup.
+              onboarding: {
+                ...getDefaultOnboardingState(),
+                closedAt: Date.now(),
+                outcome: 'dismissed'
+              },
+              ui: {
+                ...initialState.ui,
+                featureTipsSeenIds: [...FEATURE_TIP_SEEN_IDS],
+                contextualToursAutoEligible: false
+              }
+            }
+          : {}),
         chatUiLaunchTipAudience: cohorts.captureChatUiLaunchTipAudience(undefined)
       })
     })

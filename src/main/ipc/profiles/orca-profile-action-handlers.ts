@@ -17,7 +17,6 @@ import type {
   FindOrcaProfileProjectsByPathResult,
   RefreshCurrentOrcaProfileAuthResult,
   SwitchOrcaProfileArgs,
-  SwitchOrcaProfileResult,
   TransferOrcaProfileProjectArgs,
   TransferOrcaProfileProjectResult,
   ConnectCurrentOrcaProfileResult,
@@ -47,6 +46,7 @@ import { isSignInRequiredByManagedPolicy } from '../../orca-profiles/managed-pol
 import { profileIdFromArgs } from './orca-profile-id-arg'
 import { transferProjectArgsFromUnknown } from './orca-profile-project-transfer-args'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import type { SwitchOrcaProfileResult } from '../../../shared/orca-profiles/profile-action-result'
 
 export type RegisterOrcaProfileHandlersOptions = {
   onBeforeRelaunch?: () => void | Promise<void>
@@ -161,7 +161,12 @@ export function registerOrcaProfileActionHandlers(
         throw new Error('local_profile_disabled_by_managed_policy')
       }
       const result = createLocalOrcaProfile(args)
-      initializeNewOrcaProfileState(result.profile.id, store.getSettings().telemetry)
+      initializeNewOrcaProfileState(
+        result.profile.id,
+        store.getSettings().telemetry,
+        getProfileUserDataPath(),
+        { skipOptionalEducation: result.profiles.length > 1 }
+      )
       void syncProfileDesktopEntries(getProfileUserDataPath())
       return result
     }

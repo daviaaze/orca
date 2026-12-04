@@ -4,7 +4,7 @@
     "separateTitle": "O que um perfil separa",
     "separate": "Projetos, worktrees, configurações, layout e o navegador interno.",
     "sharedTitle": "O que é compartilhado neste Orca",
-    "shared": "Dispositivos pareados, servidores remotos, bots e chats, cofre de IA e terminais em segundo plano.",
+    "shared": "Dispositivos pareados, servidores remotos, bots e chats, cofre de IA e terminais em segundo plano. Esses serviços e suas credenciais não são isolados por perfis.",
     "isolation": "Para stores independentes, use outro launcher do Orca ou outro store de dados.",
     "description": "Os perfis organizam este Orca. Alguns serviços continuam compartilhados.",
     "arrived": "Agora em {{name}}",
@@ -48,10 +48,10 @@
     "terminalsWarning": "Os terminais em segundo plano são compartilhados e não são interrompidos ao apagar um perfil.",
     "deleting": "Apagando…",
     "profiles": "Perfis",
-    "goProfiles": "Escolher outro perfil",
-    "signOut": "Abrir configurações da conta",
     "browserEmpty": "O navegador está pausado",
-    "staleBlocker": "Esta aba ou perfil mudou. Tente trocar de novo."
+    "staleBlocker": "Esta aba ou perfil mudou. Tente trocar de novo.",
+    "desktopOnly": "O gerenciamento de perfis está disponível no app Orca para desktop.",
+    "browserTab": "Aba do navegador"
   },
   "orcaProfiles": {
     "switcher": {
@@ -3709,7 +3709,6 @@
         },
         "orca": {
           "profiles": {
-            "612f7f6861": "Falha ao criar o perfil",
             "319d7cf39b": "Perfil na nuvem criado",
             "d6e764e7db": "Reconectar este perfil",
             "f0c9e11a6d": "Falha ao criar o perfil na nuvem",
@@ -3720,9 +3719,7 @@
             "a37b5e6d37": "Sessão do Orca encerrada",
             "83600521e7": "Falha ao sair",
             "76deec8f58": "Falha ao alternar organização",
-            "7d4bc516ee": "Falha ao alternar perfil",
             "f518e89aa5": "O projeto já existe nesse perfil",
-            "f03ae7f27b": "Falha ao transferir o projeto",
             "signInTimedOut": "O tempo para entrar expirou"
           }
         },

@@ -9,7 +9,12 @@ export function readProfileBrowserRestartRequired(): boolean {
 export function requireProfileBrowserRestart(): void {
   browserRestartRequired = true
   for (const window of getProfileUIWindows()) {
-    if (!window.webContents.isDestroyed())
-      window.webContents.send('orcaProfiles:browserRestartRequired')
+    try {
+      if (!window.webContents.isDestroyed()) {
+        window.webContents.send('orcaProfiles:browserRestartRequired')
+      }
+    } catch (error) {
+      console.warn('[profiles] Browser restart notice delivery failed:', error)
+    }
   }
 }

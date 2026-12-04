@@ -2378,7 +2378,6 @@
         },
         "orca": {
           "profiles": {
-            "612f7f6861": "Échec de la création du profil",
             "319d7cf39b": "Profil cloud créé",
             "d6e764e7db": "Reconnecter ce profil",
             "f0c9e11a6d": "Échec de la création du profil cloud",
@@ -2389,9 +2388,7 @@
             "a37b5e6d37": "Déconnecté d’Orca",
             "83600521e7": "Échec de la déconnexion",
             "76deec8f58": "Échec du changement d'organisation",
-            "7d4bc516ee": "Échec du changement de profil",
             "f518e89aa5": "Le projet existe déjà dans ce profil",
-            "f03ae7f27b": "Échec du transfert du projet",
             "signInTimedOut": "La connexion a expiré"
           }
         },

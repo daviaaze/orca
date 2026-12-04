@@ -2000,7 +2000,6 @@
         },
         "orca": {
           "profiles": {
-            "612f7f6861": "Error al crear perfil",
             "319d7cf39b": "Perfil en la nube creado",
             "d6e764e7db": "Reconectar este perfil",
             "f0c9e11a6d": "Error al crear perfil en la nube",
@@ -2011,9 +2010,7 @@
             "a37b5e6d37": "Sesión cerrada en Orca",
             "83600521e7": "Error al cerrar sesión",
             "76deec8f58": "Error al cambiar organización",
-            "7d4bc516ee": "Error al cambiar perfil",
             "f518e89aa5": "El proyecto ya existe en ese perfil",
-            "f03ae7f27b": "Error al transferir proyecto",
             "signInTimedOut": "Se agotó el tiempo de inicio de sesión"
           }
         },

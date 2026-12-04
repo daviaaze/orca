@@ -5,7 +5,6 @@ import type {
   OrcaCloudSignInProgress,
   OrcaProfileAuthStatus,
   OrcaProfileSummary,
-  SwitchOrcaProfileResult,
   TransferOrcaProfileProjectArgs,
   TransferOrcaProfileProjectResult
 } from '../../../../../shared/orca-profiles/orca-profiles'
@@ -17,7 +16,8 @@ import {
 
 import type {
   OrcaProfileRefusal,
-  OrcaProfileSwitchProgress
+  OrcaProfileSwitchProgress,
+  SwitchOrcaProfileResult
 } from '../../../../../shared/orca-profiles/profile-action-result'
 export type OrcaProfilesSlice = OrcaProfilesAuthActions & {
   orcaProfiles: OrcaProfileSummary[]
@@ -170,7 +170,9 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
     if (!profileId || profileId === get().activeOrcaProfileId) {
       return { status: 'already-active' }
     }
-    if (get().orcaProfileSwitching) return null
+    if (get().orcaProfileSwitching) {
+      return null
+    }
     set({
       orcaProfileSwitching: true,
       orcaProfileFailure: null,
@@ -199,7 +201,9 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
     set({ orcaProfileFailure: null, orcaProfileFailureOperation: 'transfer' })
     try {
       const result = await window.api.orcaProfiles.transferProject(args)
-      if (result.status === 'refused') set({ orcaProfileFailure: result })
+      if (result.status === 'refused') {
+        set({ orcaProfileFailure: result })
+      }
       if (result.status === 'duplicate-target') {
         toast.error(
           translate(

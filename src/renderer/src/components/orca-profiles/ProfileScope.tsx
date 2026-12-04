@@ -18,7 +18,7 @@ export function ProfileScope(): React.JSX.Element {
         <br />
         {t(
           'profileUx.shared',
-          'Paired devices, remote servers, bots and chats, the AI vault and background terminals.'
+          'Paired devices, remote servers, bots and chats, the AI vault and background terminals. These services and their credentials are not isolated by profiles.'
         )}
       </p>
       <p>
