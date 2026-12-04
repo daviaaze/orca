@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
+// Fork incident 39703b4aa: changing selection rebuilt every folder card's review projection.
 
 import React, { Profiler } from 'react'
 import { act, cleanup, render } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ConfirmationDialogContext } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
@@ -34,18 +35,24 @@ vi.mock('./worktree-card-surface', async (importOriginal) => {
 
 const declineConfirmation = async (): Promise<boolean> => false
 
+beforeEach(() => {
+  vi.useFakeTimers({ now: new Date('2026-12-01T00:00:00Z') })
+})
+
 afterEach(() => {
   cleanup()
   useAppStore.setState(useAppStore.getInitialState(), true)
+  renders.clear()
+  vi.useRealTimers()
 })
 
 it('re-renders only the selected folder cards when the active workspace switches', () => {
-  const projectGroup = {
+  const projectGroup: FolderWorkspaceItemRow['projectGroup'] = {
     id: 'folders',
     name: 'Folders',
     parentPath: null,
     parentGroupId: null,
-    createdFrom: 'manual' as const,
+    createdFrom: 'manual',
     tabOrder: 0,
     isCollapsed: false,
     color: null,
@@ -125,5 +132,5 @@ it('re-renders only the selected folder cards when the active workspace switches
   )
   renders.clear()
   act(() => useAppStore.setState({ activeWorktreeId: secondId }))
-  expect([...renders.keys()].sort()).toEqual([firstId, secondId].sort())
+  expect([...renders.keys()].sort()).toEqual(['folder:folder-0', 'folder:folder-1'])
 })
