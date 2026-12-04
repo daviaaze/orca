@@ -1,47 +1,8 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { expect, it, vi } from 'vitest'
 import { setImmediate as nextTurn } from 'node:timers/promises'
 import { quitLab, emitQuitEvent } from './profile-quit-test-fixture'
-import { fakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import { Store } from '../../persistence/loading-store/store'
-import { createSqliteTestStore } from '../../persistence/persistence-test-harness'
-
-let directory = ''
-beforeEach(() => {
-  directory = mkdtempSync(join(tmpdir(), 'orca-terminal-profile-'))
-  vi.spyOn(console, 'warn').mockImplementation(() => {})
-  vi.spyOn(console, 'error').mockImplementation(() => {})
-})
-afterEach(() => {
-  rmSync(directory, { recursive: true, force: true })
-})
-
-async function startQuitLab() {
-  // Process-lifetime module state must be loaded after the fixture's reset for each terminal quit.
-  const { setAppEnvironment } = await import('../../../shared/app-lifecycle/app-environment')
-  setAppEnvironment(fakeAppEnvironment({ getPath: () => directory }))
-  const index = await import('../../orca-profiles/profile-index-store')
-  const paths = await import('../../orca-profiles/profile-storage-paths')
-  const stores = await import('../../persistence/loading-store/store-swap')
-  const exclusion = await import('../profile-startup/profile-store-exclusion')
-  const browserAdmission = await import('../../browser/sessions/browser-profile-admission')
-  vi.spyOn(browserAdmission, 'hasBrowserProfileOwner').mockReturnValue(false)
-  const { swapActiveProfile } = await import('../profile-startup/swap-active-profile')
-  const { installMainProcessQuitHandlers } = await import('./main-process-quit')
-  paths.initOrcaProfilePaths()
-  const active = index.ensureActiveOrcaProfile(directory)
-  const outgoing = createSqliteTestStore(Store, {
-    profileId: active.profile.id,
-    dataFile: active.dataFile
-  })
-  quitLab.state.store = stores.makeSwappableStore(outgoing)
-  quitLab.state.activeOrcaProfile = active
-  const target = index.createLocalOrcaProfile({ name: 'B' }, directory).profile.id
-  installMainProcessQuitHandlers()
-  return { index, stores, exclusion, swapActiveProfile, outgoing, target }
-}
+import { startQuitLab } from './profile-quit-lab'
+import { makeRepo, readPersistedState } from '../../persistence/persistence-test-harness'
 
 it('reaches the existing quit finalizer when owned switch cleanup hangs, without closing a live writer', async () => {
   const lab = await startQuitLab()
@@ -76,7 +37,7 @@ it('reaches the existing quit finalizer when owned switch cleanup hangs, without
     expect(quitLab.resumeConnector).not.toHaveBeenCalled()
     expect(finalSave).not.toHaveBeenCalled()
     expect(quitLab.checkpoint).not.toHaveBeenCalled()
-    expect(lab.index.getOrcaProfileListState(directory).activeProfileId).toBe('local-default')
+    expect(lab.index.getOrcaProfileListState(lab.directory).activeProfileId).toBe('local-default')
     await expect(lab.exclusion.runExclusiveProfileStoreOperation(async () => {})).rejects.toThrow(
       'orca_profile_relaunch_pending'
     )
@@ -89,7 +50,7 @@ it('reaches the existing quit finalizer when owned switch cleanup hangs, without
   }
 })
 
-it('does not resume or reschedule a maintained writer whose rollback completes after terminal quit', async () => {
+it('settles the maintained owner for terminal saving without ordinary service resumption', async () => {
   const lab = await startQuitLab()
   const resumed = Promise.withResolvers<void>()
   const gate = Promise.withResolvers<void>()
@@ -152,6 +113,13 @@ it.each([false, true])(
       expect(lab.outgoing.hasUnpersistedChanges()).toBe(false)
     }
     const confirmed = lab.stores.captureProfileStore(quitLab.state.store!)
+    const owner = quitLab.state.activeOrcaProfile
+    if (!owner) {
+      throw new Error('Quit lab lost its confirmed owner')
+    }
+    confirmed.addRepo(
+      makeRepo({ id: 'terminal-owner-snapshot', path: '/tmp/quit-confirmed-owner' })
+    )
     const finalSave = vi.spyOn(confirmed, 'flushFinalOrThrowAsync')
     emitQuitEvent('before-quit')
     emitQuitEvent('will-quit')
@@ -160,6 +128,14 @@ it.each([false, true])(
     expect(quitLab.checkpoint).toHaveBeenCalledWith(confirmed)
     expect(confirmed).toBe(commit ? quitLab.createdStores[0] : lab.outgoing)
     expect(confirmed.getProfilePersistenceDisposition()).toBe('finalized')
+    expect(readPersistedState(owner.dataFile, owner.profile.id).repos).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: 'terminal-owner-snapshot' })])
+    )
+    if (commit) {
+      expect(readPersistedState(lab.active.dataFile, lab.active.profile.id).repos).not.toEqual(
+        expect.arrayContaining([expect.objectContaining({ id: 'terminal-owner-snapshot' })])
+      )
+    }
     expect(quitLab.closeDocuments).toHaveBeenCalledOnce()
     expect(quitLab.closeExtensions).toHaveBeenCalledOnce()
     expect(quitLab.releaseAdmission).toHaveBeenCalledOnce()

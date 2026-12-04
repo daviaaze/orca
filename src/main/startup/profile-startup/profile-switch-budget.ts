@@ -2,8 +2,15 @@ import { randomUUID } from 'node:crypto'
 import type { OrcaProfileSwitchProgress } from '../../../shared/orca-profiles/profile-action-result'
 import { getProfileUIWindows } from './profile-ui-windows'
 
+type ProfileSwitchQuitPersistence = { request(): void; abandon(): void }
+
 let active:
-  | { progress: OrcaProfileSwitchProgress; cancel: () => boolean; quit: () => void }
+  | {
+      progress: OrcaProfileSwitchProgress
+      cancel: () => boolean
+      quit: () => void
+      abandon: () => void
+    }
   | undefined
 let cleanupOwners: Set<ProfileSwitchBudget> | undefined
 
@@ -11,6 +18,12 @@ let cleanupOwners: Set<ProfileSwitchBudget> | undefined
 export function stopActiveProfileSwitchForQuit(): void {
   active?.quit()
   cleanupOwners?.forEach((budget) => budget.stopForQuit())
+}
+
+/** The terminal deadline permanently vetoes any still-owned persistence readmission. */
+export function abandonActiveProfileSwitchForQuit(): void {
+  active?.abandon()
+  cleanupOwners?.forEach((budget) => budget.abandonForQuit())
 }
 
 export function cancelActiveProfileSwitch(profileId: string, requestId: string): boolean {
@@ -32,7 +45,7 @@ export class ProfileSwitchBudget {
   private committed = false
   private userCancelClosed = false
   private finished = false
-  private terminalQuit = false
+  private quitPhase: 'none' | 'requested' | 'abandoned' = 'none'
   private readonly onCallerAbort = (): void => {
     this.cancel()
   }
@@ -43,7 +56,7 @@ export class ProfileSwitchBudget {
     name: string,
     private readonly caller?: AbortSignal,
     operationId?: string,
-    private readonly fenceMaintenanceForQuit?: () => void
+    private readonly quitPersistence?: ProfileSwitchQuitPersistence
   ) {
     this.progress = {
       requestId: randomUUID(),
@@ -57,7 +70,8 @@ export class ProfileSwitchBudget {
     active = {
       progress: this.progress,
       cancel: () => this.cancel(),
-      quit: () => this.stopForQuit()
+      quit: () => this.stopForQuit(),
+      abandon: () => this.abandonForQuit()
     }
     this.expiration = setTimeout(
       () => this.stopForward(new Error('orca_profile_persistence_timeout')),
@@ -72,16 +86,29 @@ export class ProfileSwitchBudget {
   }
 
   get quitting(): boolean {
-    return this.terminalQuit
+    return this.quitPhase !== 'none'
+  }
+
+  get quitAbandoned(): boolean {
+    return this.quitPhase === 'abandoned'
   }
 
   stopForQuit(): void {
-    if (this.terminalQuit) {
+    if (this.quitting) {
       return
     }
-    this.terminalQuit = true
-    this.fenceMaintenanceForQuit?.()
+    this.quitPhase = 'requested'
+    this.quitPersistence?.request()
     this.stopForward(new Error('orca_profile_switch_quitting'))
+  }
+
+  abandonForQuit(): void {
+    this.stopForQuit()
+    if (this.quitAbandoned) {
+      return
+    }
+    this.quitPhase = 'abandoned'
+    this.quitPersistence?.abandon()
   }
 
   cancel(): boolean {
@@ -212,7 +239,7 @@ export class ProfileSwitchBudget {
   }
 
   private publish(): void {
-    if (this.terminalQuit) {
+    if (this.quitting) {
       return
     }
     for (const window of getProfileUIWindows()) {

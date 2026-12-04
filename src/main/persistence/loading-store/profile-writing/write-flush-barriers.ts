@@ -26,6 +26,7 @@ type WriteFlushBarrierOperationsRuntime = Pick<
   | 'pendingProfileFlushes'
   | 'pendingProfileMaintenance'
   | 'profileMaintenancePending'
+  | 'profileQuitPhase'
   | 'profileStateAuthority'
   | 'quitFlushPromise'
   | 'quitFlushStarted'

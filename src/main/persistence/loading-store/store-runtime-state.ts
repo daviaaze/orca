@@ -86,6 +86,8 @@ export class StoreRuntimeState {
   readonly pendingProfileFlushes = new Set<Promise<void>>()
   quitFlushStarted = false
   quitFlushPromise: Promise<void> | null = null
+  /** One owner-scoped gate: terminal requests permit explicit final saves, abandonment permits no new write. */
+  profileQuitPhase: 'none' | 'requested' | 'sealed' | 'abandoned' = 'none'
   lastWrittenStateHash: string | null = null
   lastDurableWriteGeneration = -1
   /** Required durable generation for locally committed migrations; disk-loaded receipts have no entry. */

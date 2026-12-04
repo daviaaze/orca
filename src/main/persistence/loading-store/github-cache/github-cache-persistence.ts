@@ -21,6 +21,7 @@ type GitHubCachePersistenceRuntime = Pick<
   | 'githubCacheRetryDelayMs'
   | 'githubCacheRows'
   | 'profileMaintenancePending'
+  | 'profileQuitPhase'
   | 'quitFlushStarted'
   | 'state'
   | 'writesFrozen'
@@ -45,6 +46,10 @@ export function persistGithubCache(
   runtime: GitHubCachePersistenceRuntime,
   mode: 'routine' | 'barrier'
 ): void {
+  if (runtime.profileQuitPhase === 'abandoned') {
+    suspendGithubCachePersistence(runtime)
+    return
+  }
   if (!runtime.githubCacheDirty || runtime.githubCachePersistenceDisabled) {
     // The final flush fences quit without suspending; it must not leave the routine handle open.
     if (isFenced(runtime)) {
@@ -107,7 +112,12 @@ function armGithubCacheTimer(
 }
 
 function isFenced(runtime: GitHubCachePersistenceRuntime): boolean {
-  return runtime.writesFrozen || runtime.profileMaintenancePending || runtime.quitFlushStarted
+  return (
+    runtime.writesFrozen ||
+    runtime.profileMaintenancePending ||
+    runtime.quitFlushStarted ||
+    runtime.profileQuitPhase !== 'none'
+  )
 }
 
 function writeGithubCacheNow(runtime: GitHubCachePersistenceRuntime, barrier: boolean): void {
