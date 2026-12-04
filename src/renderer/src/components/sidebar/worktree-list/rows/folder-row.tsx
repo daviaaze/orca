@@ -10,11 +10,9 @@ import {
   type FolderWorkspacePathStatus,
   isConfirmedStaleFolderPathStatus
 } from '../../../../../../shared/folder-workspaces/folder-workspace-path-status'
-import {
-  folderWorkspaceToWorktree,
-  getFolderWorkspaceHostIdentity
-} from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { getFolderWorkspaceWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import WorktreeCard from '../../workspace-card/surface/WorktreeCard'
+import type { WorktreeCardProps } from '../../workspace-card/controller/worktree-card-model'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
 import { getVirtualRowTransform } from '../viewport/virtual-rows'
 import {
@@ -69,6 +67,38 @@ export type FolderRowLineage = {
   childIsActive?: boolean
 }
 
+type FolderWorkspaceCardProps = Omit<WorktreeCardProps, 'repo' | 'statusPrDisplay'> &
+  Pick<
+    FolderWorkspaceRowContext,
+    'childrenByParentIdentity' | 'repoMap' | 'hostedReviewCache' | 'prCache' | 'settings'
+  >
+
+const FolderWorkspaceCard = React.memo(function FolderWorkspaceCard({
+  worktree,
+  childrenByParentIdentity,
+  repoMap,
+  hostedReviewCache,
+  prCache,
+  settings,
+  ...props
+}: FolderWorkspaceCardProps): React.JSX.Element {
+  const statusPrDisplay = React.useMemo(
+    () =>
+      getFolderWorkspaceCardPrDisplay({
+        folderIdentity: getWorktreeHostIdentity(worktree),
+        childrenByParentIdentity,
+        repoMap,
+        hostedReviewCache,
+        prCache,
+        settings
+      }),
+    [worktree, childrenByParentIdentity, repoMap, hostedReviewCache, prCache, settings]
+  )
+  return (
+    <WorktreeCard {...props} worktree={worktree} repo={undefined} statusPrDisplay={statusPrDisplay} />
+  )
+})
+
 export function renderFolderWorkspaceVirtualRow(args: {
   ctx: FolderWorkspaceRowContext
   row: FolderWorkspaceItemRow
@@ -89,7 +119,7 @@ export function renderFolderWorkspaceOption(args: {
   lineage?: FolderRowLineage
 }): React.JSX.Element {
   const { ctx, row, vItem, lineage, frame } = args
-  const folderWorktree = folderWorkspaceToWorktree(row.folderWorkspace)
+  const folderWorktree = getFolderWorkspaceWorktree(row.folderWorkspace)
   const folderWorktreeIdentity = getWorktreeHostIdentity(folderWorktree)
   const isActiveWorktree = isActiveSidebarWorkspace(folderWorktree, {
     worktreeId: ctx.activeWorktreeId,
@@ -102,14 +132,6 @@ export function renderFolderWorkspaceOption(args: {
   const activationDisabled =
     pathStatus?.exists === false &&
     (isConfirmedStaleFolderPathStatus(pathStatus) || pathStatus.reason === 'ambiguous-connection')
-  const folderPrDisplay = getFolderWorkspaceCardPrDisplay({
-    folderIdentity: getFolderWorkspaceHostIdentity(row.folderWorkspace),
-    childrenByParentIdentity: ctx.childrenByParentIdentity,
-    repoMap: ctx.repoMap,
-    hostedReviewCache: ctx.hostedReviewCache,
-    prCache: ctx.prCache,
-    settings: ctx.settings
-  })
   const geometry = getFolderWorkspaceRowGeometry({
     experimentalNewWorktreeCardStyle: ctx.newCardStyle,
     isFolderBackedWorkspaceChild:
@@ -147,9 +169,13 @@ export function renderFolderWorkspaceOption(args: {
       onPointerDown={(event) => ctx.onRowPointerDown(event, folderWorktree, folderWorktreeIdentity)}
     >
       <div className="relative" style={{ paddingLeft: surfaceInset, paddingRight: frame?.right }}>
-        <WorktreeCard
+        <FolderWorkspaceCard
           worktree={folderWorktree}
-          repo={undefined}
+          childrenByParentIdentity={ctx.childrenByParentIdentity}
+          repoMap={ctx.repoMap}
+          hostedReviewCache={ctx.hostedReviewCache}
+          prCache={ctx.prCache}
+          settings={ctx.settings}
           isActive={isActiveWorktree}
           isMultiSelected={ctx.selectedWorktreeIds.has(folderWorktreeIdentity)}
           // A child-active folder looks active without the active card's side effects.
@@ -160,9 +186,8 @@ export function renderFolderWorkspaceOption(args: {
           nativeDragEnabled={false}
           onImmediateActivate={activationDisabled ? undefined : ctx.onImmediateActivate}
           activationRowKey={folderWorktreeIdentity}
-          onSelectionGesture={(event) => ctx.onSelectionGesture(event, folderWorktree)}
+          onSelectionGesture={ctx.onSelectionGesture}
           onContextMenuSelect={ctx.onContextMenuSelect}
-          statusPrDisplay={folderPrDisplay}
           hostContextLabel={row.hostContextLabel}
           lineageChildCount={row.lineageChildCount}
           lineageChildWorktreeIds={row.lineageChildWorktreeIds}
