@@ -61,18 +61,26 @@ export function registerOrcaProfileSwitchIpcBridge(unsubs: (() => void)[]): void
     const applyProgress = (progress: OrcaProfileSwitchProgress | null): void => {
       useAppStore.setState((state) => {
         const previous = state.orcaProfileProgress
-        const foreignRequest = progress && progress.requestId !== previous?.requestId &&
+        const foreignRequest =
+          progress &&
+          progress.requestId !== previous?.requestId &&
           progress.operationId !== state.orcaProfileFailureRequestId
-        const restoredRecovery = !progress && previous?.phase === 'recovery' &&
+        const restoredRecovery =
+          !progress &&
+          previous?.phase === 'recovery' &&
           previous.operationId === state.orcaProfileFailureRequestId &&
           state.orcaProfileFailure?.code === 'orca_profile_rollback_failed'
         return {
           orcaProfileProgress: progress,
           orcaProfileSwitching: progress ? true : previous ? false : state.orcaProfileSwitching,
-          ...((foreignRequest || restoredRecovery) ? {
-            orcaProfileFailure: null, orcaProfileFailureOperation: null,
-            orcaProfileFailureRequestId: null, orcaProfileRetryTargetId: null
-          } : {})
+          ...(foreignRequest || restoredRecovery
+            ? {
+                orcaProfileFailure: null,
+                orcaProfileFailureOperation: null,
+                orcaProfileFailureRequestId: null,
+                orcaProfileRetryTargetId: null
+              }
+            : {})
         }
       })
       if (progress?.phase === 'opening') {

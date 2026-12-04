@@ -47,8 +47,12 @@ export function ProfileNameDialog({
   const [switchNow, setSwitchNow] = useState(false)
   const failure = useAppStore((s) =>
     (target?.kind === 'create' && s.orcaProfileFailureOperation === 'create') ||
-    (target?.kind === 'rename' && s.orcaProfileFailureOperation === 'rename' &&
-      s.orcaProfileRetryTargetId === target.profile.id) ? s.orcaProfileFailure : null)
+    (target?.kind === 'rename' &&
+      s.orcaProfileFailureOperation === 'rename' &&
+      s.orcaProfileRetryTargetId === target.profile.id)
+      ? s.orcaProfileFailure
+      : null
+  )
   // Seed on every open so a cancelled draft cannot reappear; the last target stays while the dialog closes.
   const [shown, setShown] = useState(target)
   if (target && target !== shown) {

@@ -26,10 +26,13 @@ async function resolveProfileBrowserPage(
       target ?? ''
     )
     const state = useAppStore.getState()
-    if (state.orcaProfileFailureRequestId !== requestId || state.orcaProfileProgress) { return }
+    if (state.orcaProfileFailureRequestId !== requestId || state.orcaProfileProgress) {
+      return
+    }
     if (result.status === 'refused') {
-      useAppStore.setState((current) => current.orcaProfileFailureRequestId === requestId
-        ? { orcaProfileFailure: result } : current)
+      useAppStore.setState((current) =>
+        current.orcaProfileFailureRequestId === requestId ? { orcaProfileFailure: result } : current
+      )
       return
     }
     if (close) {
@@ -42,13 +45,19 @@ async function resolveProfileBrowserPage(
         state.setActiveWorktree(result.worktreeId)
         state.focusBrowserTabInWorktree(result.worktreeId, result.pageId, { surfacePane: true })
       }
-      useAppStore.setState((current) => current.orcaProfileFailureRequestId === requestId
-        ? { orcaProfileFailure: null, orcaProfileFailureRequestId: null } : current)
+      useAppStore.setState((current) =>
+        current.orcaProfileFailureRequestId === requestId
+          ? { orcaProfileFailure: null, orcaProfileFailureRequestId: null }
+          : current
+      )
     }
   } catch (error) {
     console.warn('[profiles] Browser blocker action failed:', error)
-    useAppStore.setState((current) => current.orcaProfileFailureRequestId === requestId
-      ? { orcaProfileFailure: { status: 'refused', code: 'unknown_profile_error' } } : current)
+    useAppStore.setState((current) =>
+      current.orcaProfileFailureRequestId === requestId
+        ? { orcaProfileFailure: { status: 'refused', code: 'unknown_profile_error' } }
+        : current
+    )
   }
 }
 
@@ -68,9 +77,13 @@ export function ProfileActionErrorDialog(): React.JSX.Element {
   return (
     <Dialog
       open={open}
-      onOpenChange={(value) => !value && useAppStore.setState({
-        orcaProfileFailure: null, orcaProfileFailureRequestId: null
-      })}
+      onOpenChange={(value) =>
+        !value &&
+        useAppStore.setState({
+          orcaProfileFailure: null,
+          orcaProfileFailureRequestId: null
+        })
+      }
     >
       <DialogContent size="form">
         <DialogHeader>

@@ -42,7 +42,8 @@ export const orcaProfilesApi = {
   deleteProfile: (args) => ipcRenderer.invoke('orcaProfiles:delete', args),
   switchProfile: (args): Promise<SwitchOrcaProfileResult> =>
     ipcRenderer.invoke('orcaProfiles:switch', args),
-  cancelSwitch: (profileId, requestId) => ipcRenderer.invoke('orcaProfiles:cancelSwitch', { profileId, requestId }),
+  cancelSwitch: (profileId, requestId) =>
+    ipcRenderer.invoke('orcaProfiles:cancelSwitch', { profileId, requestId }),
   switchProgress: () => ipcRenderer.invoke('orcaProfiles:switchProgress'),
   onSwitchProgress: (
     callback: (progress: OrcaProfileSwitchProgress | null) => void

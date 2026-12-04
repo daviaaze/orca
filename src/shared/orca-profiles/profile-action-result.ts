@@ -13,7 +13,14 @@ export type OrcaProfileSwitchProgress = {
   operationId?: string
   profileId: string
   name: string
-  phase: 'saving' | 'browser' | 'browser-retiring' | 'opening' | 'canceling' | 'restoring' | 'recovery'
+  phase:
+    | 'saving'
+    | 'browser'
+    | 'browser-retiring'
+    | 'opening'
+    | 'canceling'
+    | 'restoring'
+    | 'recovery'
   canCancel: boolean
   startedAt: number
 }

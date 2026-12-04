@@ -121,7 +121,9 @@ export default function BrowserPane({
     }
   }, [activeBrowserPageId])
 
-  if (profileBrowserPaused) {return <ProfileBrowserPaused panel />}
+  if (profileBrowserPaused) {
+    return <ProfileBrowserPaused panel />
+  }
 
   if (activeBrowserRuntimeEnvironmentId) {
     const environmentHandle =

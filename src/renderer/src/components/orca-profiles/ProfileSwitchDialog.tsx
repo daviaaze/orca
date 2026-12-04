@@ -8,7 +8,12 @@ import type { OrcaProfileSwitchProgress } from '../../../../shared/orca-profiles
 import { readProfileInputFocus } from '../../../../shared/orca-profiles/profile-input-hold'
 
 /** Shares Radix's modal stack with open drafts, without closing or moving those dialogs. */
-export function ProfileSwitchDialog({ progress, name, phase, slow }: {
+export function ProfileSwitchDialog({
+  progress,
+  name,
+  phase,
+  slow
+}: {
   progress: OrcaProfileSwitchProgress | null
   name: string
   phase: string
@@ -16,8 +21,11 @@ export function ProfileSwitchDialog({ progress, name, phase, slow }: {
 }): React.JSX.Element {
   const t = useTranslate()
   const { ref, scope } = useOverlayFocusScope()
-  const [previousFocus] = useState(() => readProfileInputFocus() ??
-    (document.activeElement instanceof HTMLElement ? document.activeElement : null))
+  const [previousFocus] = useState(
+    () =>
+      readProfileInputFocus() ??
+      (document.activeElement instanceof HTMLElement ? document.activeElement : null)
+  )
   const [canceling, setCanceling] = useState(false)
   return (
     <Dialog.Root open>
@@ -34,7 +42,11 @@ export function ProfileSwitchDialog({ progress, name, phase, slow }: {
           onKeyDown={(event) => event.stopPropagation()}
           onCloseAutoFocus={(event) => {
             event.preventDefault()
-            queueMicrotask(() => { if (previousFocus?.isConnected) { previousFocus.focus() } })
+            queueMicrotask(() => {
+              if (previousFocus?.isConnected) {
+                previousFocus.focus()
+              }
+            })
           }}
         >
           <OverlayFocusScope value={scope}>
@@ -42,7 +54,8 @@ export function ProfileSwitchDialog({ progress, name, phase, slow }: {
               <LoadingSpinner className="size-6" />
               <Dialog.Title asChild>
                 <h2 className="text-base font-medium">
-                  {name ? t('profileUx.switchingTo', 'Switching to {{name}}', { name })
+                  {name
+                    ? t('profileUx.switchingTo', 'Switching to {{name}}', { name })
                     : t('profileUx.switching', 'Switching profiles')}
                 </h2>
               </Dialog.Title>
@@ -51,7 +64,10 @@ export function ProfileSwitchDialog({ progress, name, phase, slow }: {
                   <p className="text-sm text-muted-foreground">{phase}</p>
                   {slow && progress?.phase !== 'recovery' && (
                     <p className="mt-3 text-xs text-muted-foreground">
-                      {t('profileUx.stillWorking', 'Still working… Your session is being kept safe.')}
+                      {t(
+                        'profileUx.stillWorking',
+                        'Still working… Your session is being kept safe.'
+                      )}
                     </p>
                   )}
                 </div>
@@ -67,12 +83,17 @@ export function ProfileSwitchDialog({ progress, name, phase, slow }: {
                   disabled={canceling}
                   onClick={() => {
                     setCanceling(true)
-                    void window.api.orcaProfiles.cancelSwitch(progress.profileId, progress.requestId)
-                      .catch((error: unknown) => console.warn('[profiles] Could not cancel switch:', error))
+                    void window.api.orcaProfiles
+                      .cancelSwitch(progress.profileId, progress.requestId)
+                      .catch((error: unknown) =>
+                        console.warn('[profiles] Could not cancel switch:', error)
+                      )
                       .finally(() => setCanceling(false))
                   }}
                 >
-                  {canceling ? t('profileUx.canceling', 'Canceling…') : t('profileUx.cancel', 'Cancel')}
+                  {canceling
+                    ? t('profileUx.canceling', 'Canceling…')
+                    : t('profileUx.cancel', 'Cancel')}
                 </Button>
               ) : null}
             </div>

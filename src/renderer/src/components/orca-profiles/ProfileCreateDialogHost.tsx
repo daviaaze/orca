@@ -32,8 +32,10 @@ export function ProfileCreateDialogHost(): React.JSX.Element {
         return
       }
       useAppStore.setState({
-        orcaProfileFailure: null, orcaProfileFailureOperation: 'create',
-        orcaProfileFailureRequestId: null, orcaProfileRetryTargetId: null
+        orcaProfileFailure: null,
+        orcaProfileFailureOperation: 'create',
+        orcaProfileFailureRequestId: null,
+        orcaProfileRetryTargetId: null
       })
       setTarget({
         kind: 'create',

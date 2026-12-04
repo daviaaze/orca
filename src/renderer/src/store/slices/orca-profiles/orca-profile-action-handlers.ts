@@ -4,14 +4,27 @@ import type { AppState } from '../../types'
 import type { OrcaProfilesSlice } from './create-orca-profiles-slice'
 import { beginOrcaProfileFailureScope } from './orca-profile-failure-scope'
 
-export type OrcaProfileActionState = Pick<AppState,
-  | 'orcaProfileCreating' | 'activeOrcaProfileId' | 'orcaProfileSwitching'
-  | 'orcaProfileFailure' | 'orcaProfileFailureOperation' | 'orcaProfileRetryTargetId' | 'orcaProfileFailureRequestId'
-  | 'orcaProfileBrowserPaused' | 'orcaProfiles' | 'orcaProfileProgress' | 'fetchOrcaProfileAuthStatus'
+export type OrcaProfileActionState = Pick<
+  AppState,
+  | 'orcaProfileCreating'
+  | 'activeOrcaProfileId'
+  | 'orcaProfileSwitching'
+  | 'orcaProfileFailure'
+  | 'orcaProfileFailureOperation'
+  | 'orcaProfileRetryTargetId'
+  | 'orcaProfileFailureRequestId'
+  | 'orcaProfileBrowserPaused'
+  | 'orcaProfiles'
+  | 'orcaProfileProgress'
+  | 'fetchOrcaProfileAuthStatus'
 >
-type ProfileActions = Pick<OrcaProfilesSlice,
-  | 'createLocalOrcaProfile' | 'renameOrcaProfile' | 'deleteOrcaProfile'
-  | 'switchOrcaProfile' | 'transferOrcaProfileProject'
+type ProfileActions = Pick<
+  OrcaProfilesSlice,
+  | 'createLocalOrcaProfile'
+  | 'renameOrcaProfile'
+  | 'deleteOrcaProfile'
+  | 'switchOrcaProfile'
+  | 'transferOrcaProfileProject'
 >
 
 export function createOrcaProfileActionHandlers(
@@ -20,12 +33,17 @@ export function createOrcaProfileActionHandlers(
 ): ProfileActions {
   return {
     createLocalOrcaProfile: async (name) => {
-      if (get().orcaProfileCreating) { return null }
+      if (get().orcaProfileCreating) {
+        return null
+      }
       const scope = beginOrcaProfileFailureScope(set, get, 'create')
       set({ orcaProfileCreating: true })
       try {
         const state = await window.api.orcaProfiles.createLocal({ name })
-        if ('status' in state) { scope.publish(state); return null }
+        if ('status' in state) {
+          scope.publish(state)
+          return null
+        }
         set({ activeOrcaProfileId: state.activeProfileId, orcaProfiles: state.profiles })
         void get().fetchOrcaProfileAuthStatus()
         return state.profile
@@ -41,7 +59,10 @@ export function createOrcaProfileActionHandlers(
       const scope = beginOrcaProfileFailureScope(set, get, 'rename', profileId)
       try {
         const state = await window.api.orcaProfiles.renameProfile({ profileId, name })
-        if ('status' in state) { scope.publish(state); return false }
+        if ('status' in state) {
+          scope.publish(state)
+          return false
+        }
         set({ activeOrcaProfileId: state.activeProfileId, orcaProfiles: state.profiles })
         return true
       } catch (err) {
@@ -54,7 +75,10 @@ export function createOrcaProfileActionHandlers(
       const scope = beginOrcaProfileFailureScope(set, get, 'delete', profileId)
       try {
         const state = await window.api.orcaProfiles.deleteProfile({ profileId })
-        if ('status' in state) { scope.publish(state); return false }
+        if ('status' in state) {
+          scope.publish(state)
+          return false
+        }
         set({ activeOrcaProfileId: state.activeProfileId, orcaProfiles: state.profiles })
         return true
       } catch (err) {
@@ -64,14 +88,23 @@ export function createOrcaProfileActionHandlers(
       }
     },
     switchOrcaProfile: async (profileId) => {
-      if (!profileId || profileId === get().activeOrcaProfileId) { return { status: 'already-active' } }
-      if (get().orcaProfileSwitching) { return null }
+      if (!profileId || profileId === get().activeOrcaProfileId) {
+        return { status: 'already-active' }
+      }
+      if (get().orcaProfileSwitching) {
+        return null
+      }
       const scope = beginOrcaProfileFailureScope(set, get, 'switch', profileId)
       set({ orcaProfileSwitching: true })
       let relaunching = false
       try {
-        const result = await window.api.orcaProfiles.switchProfile({ profileId, operationId: scope.requestId })
-        if (result.status === 'refused') { scope.publish(result) }
+        const result = await window.api.orcaProfiles.switchProfile({
+          profileId,
+          operationId: scope.requestId
+        })
+        if (result.status === 'refused') {
+          scope.publish(result)
+        }
         relaunching = result.status === 'relaunching'
         return result
       } catch (err) {
@@ -81,8 +114,11 @@ export function createOrcaProfileActionHandlers(
       } finally {
         const state = get()
         const progress = state.orcaProfileProgress
-        if (!relaunching && (scope.current() || state.orcaProfileFailureOperation !== 'switch') &&
-          (!progress || (progress.operationId === scope.requestId && progress.phase !== 'recovery'))) {
+        if (
+          !relaunching &&
+          (scope.current() || state.orcaProfileFailureOperation !== 'switch') &&
+          (!progress || (progress.operationId === scope.requestId && progress.phase !== 'recovery'))
+        ) {
           set({ orcaProfileSwitching: false })
         }
       }
@@ -91,11 +127,17 @@ export function createOrcaProfileActionHandlers(
       const scope = beginOrcaProfileFailureScope(set, get, 'transfer', args.targetProfileId)
       try {
         const result = await window.api.orcaProfiles.transferProject(args)
-        if (result.status === 'refused') { scope.publish(result) }
-        if (result.status === 'duplicate-target' && scope.current()) {
-          toast.error(translate('profileUx.transferDuplicate', 'Project already exists in that profile'))
+        if (result.status === 'refused') {
+          scope.publish(result)
         }
-        if (result.status === 'transferred' && result.willRelaunch) { set({ orcaProfileSwitching: true }) }
+        if (result.status === 'duplicate-target' && scope.current()) {
+          toast.error(
+            translate('profileUx.transferDuplicate', 'Project already exists in that profile')
+          )
+        }
+        if (result.status === 'transferred' && result.willRelaunch) {
+          set({ orcaProfileSwitching: true })
+        }
         return result
       } catch (err) {
         console.error('Failed to transfer Orca profile project:', err)

@@ -57,19 +57,31 @@ export function ProfileSwitchSurface(): React.JSX.Element {
     }
     return holdProfileInput('renderer-profile-overlay')
   }, [pending])
-  const phase = progress?.phase === 'recovery'
-    ? t('profileUx.recoveryRequired', 'The switch could not finish safely. Restart Orca to continue.')
-    : progress?.phase === 'canceling'
-      ? t('profileUx.restoring', 'Canceling the switch and restoring your profile…')
-      : progress?.phase === 'restoring'
-        ? t('profileUx.restoringAfterFailure', 'Restoring your profile after an interrupted switch…')
-        : progress?.phase === 'browser-retiring'
-          ? t('profileUx.browserRetiring', 'Switching the browser. Cancel is unavailable once browser pages are closing.')
-          : !progress || progress.phase === 'opening'
-            ? t('profileUx.opening', 'Opening {{name}}', { name: progress?.name ?? arrival ?? '' })
-            : progress.phase === 'saving'
-              ? t('profileUx.saving', 'Saving the session')
-              : t('profileUx.browser', 'Preparing the browser')
+  const phase =
+    progress?.phase === 'recovery'
+      ? t(
+          'profileUx.recoveryRequired',
+          'The switch could not finish safely. Restart Orca to continue.'
+        )
+      : progress?.phase === 'canceling'
+        ? t('profileUx.restoring', 'Canceling the switch and restoring your profile…')
+        : progress?.phase === 'restoring'
+          ? t(
+              'profileUx.restoringAfterFailure',
+              'Restoring your profile after an interrupted switch…'
+            )
+          : progress?.phase === 'browser-retiring'
+            ? t(
+                'profileUx.browserRetiring',
+                'Switching the browser. Cancel is unavailable once browser pages are closing.'
+              )
+            : !progress || progress.phase === 'opening'
+              ? t('profileUx.opening', 'Opening {{name}}', {
+                  name: progress?.name ?? arrival ?? ''
+                })
+              : progress.phase === 'saving'
+                ? t('profileUx.saving', 'Saving the session')
+                : t('profileUx.browser', 'Preparing the browser')
   return (
     <>
       <ProfileBrowserPaused />

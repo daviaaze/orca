@@ -77,14 +77,20 @@ const inputHolds = new Set<string>()
 let releaseHeldInput: (() => void) | undefined
 const profileCheckpointPurposes = new Map<string, () => void>()
 ipcRenderer.on('orcaProfiles:switchProgress', (_event, progress: unknown) => {
-  if (progress !== null) {return}
-  for (const release of profileCheckpointPurposes.values()) {release()}
+  if (progress !== null) {
+    return
+  }
+  for (const release of profileCheckpointPurposes.values()) {
+    release()
+  }
   profileCheckpointPurposes.clear()
 })
 
 function holdUpdateInput(requestId: string): void {
   inputHolds.add(requestId)
-  if (!releaseHeldInput) {releaseHeldInput = holdProfileInput('preload-native-unload')}
+  if (!releaseHeldInput) {
+    releaseHeldInput = holdProfileInput('preload-native-unload')
+  }
 }
 
 function releaseUpdateInput(requestId: string): void {

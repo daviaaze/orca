@@ -21,15 +21,26 @@ export function beginOrcaProfileFailureScope(
   targetId: string | null = null
 ): OrcaProfileFailureScope {
   const requestId = createNonSecureContextUuid()
-  set({ orcaProfileFailure: null, orcaProfileFailureOperation: operation, orcaProfileFailureRequestId: requestId, orcaProfileRetryTargetId: targetId })
+  set({
+    orcaProfileFailure: null,
+    orcaProfileFailureOperation: operation,
+    orcaProfileFailureRequestId: requestId,
+    orcaProfileRetryTargetId: targetId
+  })
   const current = (): boolean => get().orcaProfileFailureRequestId === requestId
   return {
     requestId,
     current,
     publish: (failure) => {
       // Process-wide restart state cannot be cleared by an older request's healthy snapshot.
-      if (failure.browserPaused) { set({ orcaProfileBrowserPaused: true }) }
-      if (current()) { set({ orcaProfileFailure: failure.code === 'orca_profile_switch_canceled' ? null : failure }) }
+      if (failure.browserPaused) {
+        set({ orcaProfileBrowserPaused: true })
+      }
+      if (current()) {
+        set({
+          orcaProfileFailure: failure.code === 'orca_profile_switch_canceled' ? null : failure
+        })
+      }
     }
   }
 }

@@ -18,29 +18,30 @@ import type {
 } from '../../../../../shared/orca-profiles/profile-action-result'
 import { createOrcaProfileActionHandlers } from './orca-profile-action-handlers'
 import type { OrcaProfileFailureState } from './orca-profile-failure-scope'
-export type OrcaProfilesSlice = OrcaProfilesAuthActions & OrcaProfileFailureState & {
-  orcaProfiles: OrcaProfileSummary[]
-  activeOrcaProfileId: string | null
-  orcaProfileAuthStatus: OrcaProfileAuthStatus | null
-  orcaProfileSignInProgress: OrcaCloudSignInProgress | null
-  orcaProfilesMultiProfileUi: boolean
-  orcaProfilesLoading: boolean
-  orcaProfileSwitching: boolean
-  /** True from the moment a create starts until it settles; a second create is refused. */
-  orcaProfileCreating: boolean
-  /** Profiles this run has had open; deleting one of them needs a restart first. */
-  orcaProfilesOpenedThisRun: string[]
-  orcaProfileProgress: OrcaProfileSwitchProgress | null
-  fetchOrcaProfiles: () => Promise<void>
-  fetchOrcaProfileAuthStatus: () => Promise<OrcaProfileAuthStatus | null>
-  createLocalOrcaProfile: (name?: string) => Promise<OrcaProfileSummary | null>
-  renameOrcaProfile: (profileId: string, name: string) => Promise<boolean>
-  deleteOrcaProfile: (profileId: string) => Promise<boolean>
-  switchOrcaProfile: (profileId: string) => Promise<SwitchOrcaProfileResult | null>
-  transferOrcaProfileProject: (
-    args: TransferOrcaProfileProjectArgs
-  ) => Promise<TransferOrcaProfileProjectResult | null>
-}
+export type OrcaProfilesSlice = OrcaProfilesAuthActions &
+  OrcaProfileFailureState & {
+    orcaProfiles: OrcaProfileSummary[]
+    activeOrcaProfileId: string | null
+    orcaProfileAuthStatus: OrcaProfileAuthStatus | null
+    orcaProfileSignInProgress: OrcaCloudSignInProgress | null
+    orcaProfilesMultiProfileUi: boolean
+    orcaProfilesLoading: boolean
+    orcaProfileSwitching: boolean
+    /** True from the moment a create starts until it settles; a second create is refused. */
+    orcaProfileCreating: boolean
+    /** Profiles this run has had open; deleting one of them needs a restart first. */
+    orcaProfilesOpenedThisRun: string[]
+    orcaProfileProgress: OrcaProfileSwitchProgress | null
+    fetchOrcaProfiles: () => Promise<void>
+    fetchOrcaProfileAuthStatus: () => Promise<OrcaProfileAuthStatus | null>
+    createLocalOrcaProfile: (name?: string) => Promise<OrcaProfileSummary | null>
+    renameOrcaProfile: (profileId: string, name: string) => Promise<boolean>
+    deleteOrcaProfile: (profileId: string) => Promise<boolean>
+    switchOrcaProfile: (profileId: string) => Promise<SwitchOrcaProfileResult | null>
+    transferOrcaProfileProject: (
+      args: TransferOrcaProfileProjectArgs
+    ) => Promise<TransferOrcaProfileProjectResult | null>
+  }
 
 export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfilesSlice> = (
   set,
@@ -96,8 +97,6 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
     }
   },
 
-
   ...createOrcaProfilesAuthActions(set, get, api),
   ...createOrcaProfileActionHandlers(set, get)
-
 })
