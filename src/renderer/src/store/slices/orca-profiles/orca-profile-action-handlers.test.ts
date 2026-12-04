@@ -1,14 +1,12 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { act } from 'react'
+import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { createElement } from 'react'
 import { useAppStore } from '@/store'
 import { createOrcaProfilesSlice } from './create-orca-profiles-slice'
 import { registerOrcaProfileSwitchIpcBridge } from '../../../components/orca-profiles/orca-profile-auth-ipc-bridge'
 import { ProfileBrowserPaused } from '../../../components/orca-profiles/ProfileBrowserPaused'
 import { ProfileActionErrorDialog } from '../../../components/orca-profiles/ProfileActionErrorDialog'
-import type { AppState } from '../../types'
 import type { OrcaProfileListResult } from '../../../../../shared/orca-profiles/orca-profiles'
 import {
   createOrcaProfileActionHandlers,
@@ -134,8 +132,7 @@ it('does not clear authoritative browser restart state with an older refusal sna
 async function mountPauseConsumers(): Promise<(paused: boolean) => void> {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   useAppStore.setState(
-    createOrcaProfilesSlice(useAppStore.setState, useAppStore.getState, useAppStore) as AppState,
-    true
+    createOrcaProfilesSlice(useAppStore.setState, useAppStore.getState, useAppStore)
   )
   useAppStore.setState({ activeOrcaProfileId: 'A' })
   registerOrcaProfileSwitchIpcBridge(unsubs)

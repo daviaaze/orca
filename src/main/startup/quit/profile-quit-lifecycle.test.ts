@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { setImmediate as nextTurn } from 'node:timers/promises'
 import { quitLab, emitQuitEvent } from './profile-quit-test-fixture'
-import { startQuitLab } from './profile-quit-lab'
+import { startQuitLab } from './profile-quit-test-lab'
 import { makeRepo, readPersistedState } from '../../persistence/persistence-test-harness'
 
 it('reaches the existing quit finalizer when owned switch cleanup hangs, without closing a live writer', async () => {

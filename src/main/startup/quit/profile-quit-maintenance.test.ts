@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { getActiveViewPreferenceFile } from '../../persistence/preferences/active-view-preference'
-import { startQuitLab } from './profile-quit-lab'
+import { startQuitLab } from './profile-quit-test-lab'
 import { quitLab, emitQuitEvent } from './profile-quit-test-fixture'
 import type { Store } from '../../persistence/loading-store/store'
 import {
