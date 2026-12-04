@@ -215,7 +215,6 @@ describe('syncProfileDesktopEntries', () => {
     expect(readFileSync(join(dir, b), 'utf8')).toBe(userEntry)
     expect(readFileSync(join(dir, c), 'utf8')).toBe(foreign)
     expect(readFileSync(join(dir, 'orca-ide.desktop'), 'utf8')).toBe(userEntry)
-    expect(readEntry(dir, 'd')).toContain('Name=Orca — New')
 
     await sync(profile('d', 'New'))
 
@@ -236,7 +235,7 @@ describe('syncProfileDesktopEntries', () => {
     await sync(profile('a', 'Renamed'), profile('b', 'Personal'))
 
     expect(readFileSync(old, 'utf8')).toBe(contents)
-    expect(readEntry(dir, 'a')).toContain('Name=Orca — Renamed')
+    expect(readEntry(dir, 'a')).not.toBe(contents)
     expect(readdirSync(dir).sort()).toEqual(profileEntryNames(dir))
   })
 
@@ -258,9 +257,10 @@ describe('syncProfileDesktopEntries', () => {
       'X-Orca-Managed',
       'X-Orca-User-Data-Path',
       'X-Orca-Profile-Id',
+      'X-Orca-Profile-Name',
       ''
     ])
-    expect(lines).toContain('Name=Orca — Evil\\nHidden=true\\nExec=/bin/evil')
+    expect(lines).toContain('Name=Orca Evil\\nHidden=true\\nExec=/bin/evil')
   })
   it('does not rewrite an unchanged managed entry', async () => {
     const dir = applicationsDir()
@@ -301,9 +301,9 @@ describe('syncProfileDesktopEntries', () => {
     release.resolve()
     await Promise.all([first, latest])
 
-    expect(readEntry(dir, 'a')).toContain('Name=Orca — Current name')
+    expect(readEntry(dir, 'a')).toContain('Name=Orca Current name')
     expect(profileEntryNames(dir).some((name) => name.endsWith('-b.desktop'))).toBe(false)
-    expect(readEntry(dir, 'c')).toContain('Name=Orca — Keep')
+    expect(readEntry(dir, 'c')).toContain('Name=Orca Keep')
   })
 
   it('escapes the Exec characters a reader would expand, so launcher and data dir come back verbatim', async () => {

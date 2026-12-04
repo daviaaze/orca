@@ -1,38 +1,20 @@
-import { createHash } from 'node:crypto'
-import { mkdir, readdir } from 'node:fs/promises'
+import { access, mkdir, readdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { OrcaProfileSummary } from '../../../shared/orca-profiles/orca-profiles'
 import { removeManagedDesktopEntry, writeManagedDesktopEntry } from './managed-desktop-entry'
 import { readProfileIndexAsync } from '../../orca-profiles/profile-index-store'
 import { getOrcaProfileIndexPath } from '../../orca-profiles/profile-storage-paths'
+import {
+  desktopEntryOwnership,
+  desktopEntryString,
+  storeEntryPrefix
+} from './profile-desktop-entry-format'
+import { reconcileProfileLauncherNames } from './profile-launcher-collisions'
+import { lock } from 'proper-lockfile'
 
 type DesktopEntrySync = { dirty: boolean; promise: Promise<void> }
 const pendingSyncs = new Map<string, DesktopEntrySync>()
-
-/**
- * Several data dirs can share one launcher directory (a work store and a personal store, a dev profile),
- * and every store names its first profile `local-default`. Entries are therefore keyed by the data dir
- * they belong to, so two stores neither overwrite each other's files nor prune them.
- */
-function storeEntryPrefix(userDataPath: string): string {
-  return `orca-profile-${createHash('sha1').update(userDataPath).digest('hex').slice(0, 8)}-`
-}
-
-/**
- * A Desktop Entry string value (the spec's string/localestring type). A reader splits a file on newlines,
- * so an unescaped newline in a profile name would write new keys (`Hidden=true` hides the launcher).
- * Backslash, newline, CR and tab are escaped; leading and trailing spaces, which a reader strips, become `\s`.
- */
-function desktopEntryString(value: string): string {
-  return value
-    .replace(/\\/g, '\\\\')
-    .replace(/\n/g, '\\n')
-    .replace(/\r/g, '\\r')
-    .replace(/\t/g, '\\t')
-    .replace(/^ +/, (spaces) => '\\s'.repeat(spaces.length))
-    .replace(/ +$/, (spaces) => '\\s'.repeat(spaces.length))
-}
 
 /**
  * The Exec= value for an argv. Each argument is double-quoted, since it may hold spaces; inside double quotes
@@ -45,14 +27,6 @@ function execValue(args: readonly string[]): string {
   return desktopEntryString(quoted.join(' '))
 }
 
-function desktopEntryOwnership(userDataPath: string, profileId: string): string[] {
-  return [
-    'X-Orca-Managed=true',
-    `X-Orca-User-Data-Path=${desktopEntryString(userDataPath)}`,
-    `X-Orca-Profile-Id=${desktopEntryString(profileId)}`
-  ]
-}
-
 function desktopEntryContents(
   profile: OrcaProfileSummary,
   launcher: string,
@@ -61,7 +35,7 @@ function desktopEntryContents(
   return [
     '[Desktop Entry]',
     'Type=Application',
-    `Name=${desktopEntryString(`Orca — ${profile.name}`)}`,
+    `Name=${desktopEntryString(`Orca ${profile.name}`)}`,
     'GenericName=IDE',
     // The data dir is spelled out so the launcher opens the store this profile lives in, not whichever
     // one the bare command defaults to (a wrapper may have pointed this run elsewhere).
@@ -73,6 +47,7 @@ function desktopEntryContents(
     'StartupWMClass=orca',
     'Categories=Development;IDE;',
     ...desktopEntryOwnership(userDataPath, profile.id),
+    `X-Orca-Profile-Name=${desktopEntryString(profile.name)}`,
     ''
   ].join('\n')
 }
@@ -153,24 +128,44 @@ async function reconcileDesktopEntries(userDataPath: string): Promise<void> {
     process.env.XDG_DATA_HOME?.trim() || join(homedir(), '.local', 'share'),
     'applications'
   )
-  const entryPrefix = storeEntryPrefix(userDataPath)
-  const planned = plannedDesktopEntries(index.profiles, userDataPath, entryPrefix)
-  if (planned.size > 0) {
-    await mkdir(dir, { recursive: true })
-    for (const [fileName, contents] of planned) {
-      try {
-        const profileId = fileName.slice(entryPrefix.length, -'.desktop'.length)
-        await writeManagedDesktopEntry(
-          join(dir, fileName),
-          contents,
-          desktopEntryOwnership(userDataPath, profileId)
-        )
-      } catch (error) {
-        console.warn(`[profile-desktop-entries] failed to write ${fileName}:`, error)
+  if (index.profiles.length < 2) {
+    try {
+      await access(dir)
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+        return
       }
+      throw error
     }
   }
-  await pruneStaleDesktopEntries(dir, entryPrefix, new Set(planned.keys()), userDataPath)
+  await mkdir(dir, { recursive: true })
+  // Two running stores share applications/: name planning and publication must be one transaction.
+  const release = await lock(join(dir, '.orca-profile-launchers'), {
+    realpath: false,
+    retries: { retries: 20, minTimeout: 10, maxTimeout: 250, factor: 1.3 }
+  })
+  try {
+    const entryPrefix = storeEntryPrefix(userDataPath)
+    const planned = plannedDesktopEntries(index.profiles, userDataPath, entryPrefix)
+    if (planned.size > 0) {
+      for (const [fileName, contents] of planned) {
+        try {
+          const profileId = fileName.slice(entryPrefix.length, -'.desktop'.length)
+          await writeManagedDesktopEntry(
+            join(dir, fileName),
+            contents,
+            desktopEntryOwnership(userDataPath, profileId)
+          )
+        } catch (error) {
+          console.warn(`[profile-desktop-entries] failed to write ${fileName}:`, error)
+        }
+      }
+    }
+    await pruneStaleDesktopEntries(dir, entryPrefix, new Set(planned.keys()), userDataPath)
+    await reconcileProfileLauncherNames(dir)
+  } finally {
+    await release()
+  }
 }
 
 /** Drops this store's entries that this run no longer wants: a profile deleted, or the count back at one. */
