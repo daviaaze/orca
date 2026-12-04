@@ -1,6 +1,5 @@
 import { app, BrowserWindow, dialog, type MessageBoxOptions } from 'electron'
 import { prepareEarlyMainUiLanguage, translateMain } from '../../i18n/main-i18n'
-import { focusExistingWindow } from '../main-window/main-window-actions'
 import { mainProcessState as state } from '../main-process-state'
 
 export async function promptForMissingProfile(): Promise<boolean> {
@@ -121,7 +120,10 @@ function profileLaunchFailureOptions(error: unknown): MessageBoxOptions {
   }
 }
 
-export async function showProfileLaunchFailure(error: unknown): Promise<void> {
+export async function showProfileLaunchFailure(
+  error: unknown,
+  focusExistingWindow: () => void
+): Promise<void> {
   await app.whenReady()
   console.error('[profile-launch] Refused desktop launch:', error)
   if (!BrowserWindow.getFocusedWindow()) {

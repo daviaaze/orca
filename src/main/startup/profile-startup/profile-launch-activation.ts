@@ -1,12 +1,11 @@
 import { readRequestedOrcaProfileId } from './profile-launch-request'
-import { showProfileLaunchFailure } from './profile-launch-dialogs'
 
 /** Keep a launch's links/documents behind its switch, including requests received during startup. */
 export function createProfileLaunchActivation(options: {
   whenReady: () => Promise<boolean>
   switchProfile: (profileId: string) => Promise<void>
   activate: (argv: readonly string[]) => void
-  onFailure?: (error: unknown) => void | Promise<void>
+  onFailure: (error: unknown) => void | Promise<void>
 }): (argv: readonly string[]) => void {
   let pending: Promise<void> | undefined
   return (argv) => {
@@ -39,7 +38,7 @@ export function createProfileLaunchActivation(options: {
         if (error instanceof Error && error.message === 'orca_profile_switch_canceled') {
           return
         }
-        await (options.onFailure ?? showProfileLaunchFailure)(error)
+        await options.onFailure(error)
       })
     pending = operation
     void operation.then(() => {

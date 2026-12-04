@@ -9,10 +9,7 @@ import {
   createDesktopHandoff,
   desktopHandoffArguments
 } from './window/activation/macos-desktop-handoff'
-import {
-  focusExistingWindow as focusExistingWindowAction,
-  setMainWindowOpener
-} from './startup/main-window/main-window-actions'
+import { focusExistingWindow, setMainWindowOpener } from './startup/main-window/main-window-actions'
 import { openMainWindow as openMainWindowController } from './startup/main-window/main-window-controller'
 import { mainProcessState as state } from './startup/main-process-state'
 import { runMainProcessPreflight } from './startup/main-process-preflight'
@@ -25,6 +22,7 @@ import { initializeMainProcessReady } from './startup/main-process-ready'
 import { installMainProcessQuitHandlers } from './startup/quit/main-process-quit'
 import { shouldActivateDesktopForSecondInstance } from './startup/profile-startup/single-instance-lock'
 import { createProfileLaunchActivation } from './startup/profile-startup/profile-launch-activation'
+import { showProfileLaunchFailure } from './startup/profile-startup/profile-launch-dialogs'
 import * as launch from './startup/profile-startup/profile-launch-cancellation'
 import { swapActiveProfile } from './startup/profile-startup/swap-active-profile'
 import type { DeepLink } from './startup/deep-link-state'
@@ -55,7 +53,6 @@ import { clearWindowsStdHandleInheritance } from './startup/windows-startup/wind
 import { installWindowsIsolatedSpawner } from './startup/windows-startup/windows-isolated-spawner'
 import { dropE2eSpawnLogOutsideE2e } from './startup/testing/e2e-spawn-log-env'
 import type { MainWindowOpenOptions } from './window/main-window/main-window-contracts'
-import type { DesktopActivationRequest } from './startup/serve-launch/serve-desktop-activation'
 import {
   argvRequestsBackgroundOpen,
   BACKGROUND_OPEN_ARG
@@ -80,10 +77,6 @@ async function openMainWindow(options: MainWindowOpenOptions = {}): Promise<Brow
 setMainWindowOpener(openMainWindow)
 setBackgroundWindowOpener(() => requestDesktopActivation([BACKGROUND_OPEN_ARG]))
 
-function focusExistingWindow(request: DesktopActivationRequest = {}): void {
-  focusExistingWindowAction(request)
-}
-
 const requestDesktopHandoff = createDesktopHandoff({
   drainArguments: () => desktopHandoffArguments(state)
 })
@@ -99,7 +92,8 @@ const requestSecondInstanceActivation = createProfileLaunchActivation({
       state.osDocumentOpenListenerReady = false
     }
   },
-  activate: requestDesktopActivation
+  activate: requestDesktopActivation,
+  onFailure: (error) => showProfileLaunchFailure(error, focusExistingWindow)
 })
 
 function publishDeepLink(link: DeepLink): void {

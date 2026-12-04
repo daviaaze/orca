@@ -1352,7 +1352,9 @@
 1 src/main/startup/profile-startup/prepare-profile-switch.ts # fork-only one-shot recovery, exclusively before destination open; no synchronous index read in swap-active-profile.ts
 4 src/main/startup/profile-startup/profile-startup-state.ts # fork-only only for explicit --orca-profile or asynchronously discovered pending intents: recover the cold owner before selection
 5 src/main/startup/profile-startup/profile-state-recovery-preflight.ts
+2 src/main/startup/profile-startup/profile-switch-transaction.ts # moved from swap-active-profile: recover interrupted moves and publish the index atomically during a user-triggered switch
 2 src/main/startup/profile-startup/single-instance-lock.ts
+1 src/main/startup/profile-startup/swap-active-profile.ts # remaining transitive reference to the same user-triggered atomic profile publication
 12 src/main/startup/pty-startup/main-process-pty-startup.ts
 1 src/main/startup/quit/main-process-quit.ts # superseded-session unlink on a rare memory-only sign-in or rotation stays ordered with the sync saves, sign-out and quit flush (#44285)
 5 src/main/startup/runtime-startup/launch-serve-mode.ts # one-shot headless serve startup split out of main-process-runtime-launch.ts for lazy desktop boot (net -1)

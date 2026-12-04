@@ -1,7 +1,5 @@
-import { expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 import { createProfileLaunchActivation } from './profile-launch-activation'
-
-vi.mock('./profile-launch-dialogs', () => ({ showProfileLaunchFailure: vi.fn() }))
 
 it('holds documents and ordinary activations behind queued startup and profile switches', async () => {
   const ready = Promise.withResolvers<boolean>()
