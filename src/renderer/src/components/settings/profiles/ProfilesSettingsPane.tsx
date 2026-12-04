@@ -70,11 +70,18 @@ export function ProfilesSettingsPane(): React.JSX.Element {
             onSwitch={switchTo}
             onRename={(target, trigger) => {
               opener.current = trigger
+              useAppStore.setState({
+                orcaProfileFailure: null, orcaProfileFailureOperation: 'rename',
+                orcaProfileFailureRequestId: null, orcaProfileRetryTargetId: target.id
+              })
               setNameTarget({ kind: 'rename', profile: target })
             }}
             onDelete={(target, trigger) => {
               opener.current = trigger
-              useAppStore.setState({ orcaProfileFailure: null })
+              useAppStore.setState({
+                orcaProfileFailure: null, orcaProfileFailureOperation: 'delete',
+                orcaProfileFailureRequestId: null, orcaProfileRetryTargetId: target.id
+              })
               setDeleteTarget(target)
             }}
           />

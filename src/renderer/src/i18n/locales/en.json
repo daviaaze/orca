@@ -1,5 +1,11 @@
 {
   "profileUx": {
+    "browserRetiring": "Switching the browser. Cancel is unavailable once browser pages are closing.",
+    "restoringAfterFailure": "Restoring your profile after an interrupted switch…",
+    "transferDuplicate": "Project already exists in that profile",
+    "switching": "Switching profiles",
+    "restoring": "Canceling the switch and restoring your profile…",
+    "recoveryRequired": "The switch could not finish safely. Restart Orca to continue.",
     "identity": "Profile: {{name}}",
     "separateTitle": "What a profile separates",
     "separate": "Projects, worktrees, settings, layout and the in-app browser.",
@@ -3041,7 +3047,6 @@
             "a37b5e6d37": "Signed out of Orca",
             "83600521e7": "Failed to sign out",
             "76deec8f58": "Failed to switch organization",
-            "f518e89aa5": "Project already exists in that profile",
             "signInTimedOut": "Sign-in timed out"
           }
         },

@@ -9,9 +9,11 @@ export type OrcaProfileRefusal = {
 }
 
 export type OrcaProfileSwitchProgress = {
+  requestId: string
+  operationId?: string
   profileId: string
   name: string
-  phase: 'saving' | 'browser' | 'opening'
+  phase: 'saving' | 'browser' | 'browser-retiring' | 'opening' | 'canceling' | 'restoring' | 'recovery'
   canCancel: boolean
   startedAt: number
 }

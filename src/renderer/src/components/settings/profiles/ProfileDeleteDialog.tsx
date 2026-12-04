@@ -27,7 +27,8 @@ export function ProfileDeleteDialog({
 }): React.JSX.Element {
   const t = useTranslate()
   const [busy, setBusy] = useState(false)
-  const failure = useAppStore((s) => s.orcaProfileFailure)
+  const failure = useAppStore((s) => s.orcaProfileFailureOperation === 'delete' &&
+    s.orcaProfileRetryTargetId === profile?.id ? s.orcaProfileFailure : null)
   // The name stays in the title while the dialog closes.
   const [shown, setShown] = useState(profile)
   if (profile && profile !== shown) {

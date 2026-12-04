@@ -27,6 +27,7 @@ import {
   readActiveProfileSwitch
 } from '../../startup/profile-startup/profile-switch-budget'
 import { profileIdFromArgs } from './orca-profile-id-arg'
+import { isRegisteredProfileUiMainFrame } from './profile-ui-request'
 
 const ORCA_PROFILE_ACTION_IPC_CHANNELS = [
   'orcaProfiles:createLocal',
@@ -76,10 +77,16 @@ export function registerOrcaProfileHandlers(
   ipcMain.handle('orcaProfiles:signInProgress', (): OrcaCloudSignInProgress | null =>
     getOrcaCloudSignInProgress()
   )
-  ipcMain.handle('orcaProfiles:cancelSwitch', (_event, args: unknown) =>
-    cancelActiveProfileSwitch(profileIdFromArgs(args))
+  ipcMain.handle('orcaProfiles:cancelSwitch', (event, args: unknown) =>
+    isRegisteredProfileUiMainFrame(event) && cancelActiveProfileSwitch(
+      profileIdFromArgs(args),
+      args && typeof args === 'object' && 'requestId' in args && typeof args.requestId === 'string'
+        ? args.requestId : ''
+    )
   )
-  ipcMain.handle('orcaProfiles:switchProgress', () => readActiveProfileSwitch())
+  ipcMain.handle('orcaProfiles:switchProgress', (event) =>
+    isRegisteredProfileUiMainFrame(event) ? readActiveProfileSwitch() : null
+  )
 
   // Push background invalidation; re-entering onAuthMutation would loop into the relay coordinator that just failed.
   onOrcaCloudSessionInvalidated(broadcastOrcaProfileAuthStatusChanged)

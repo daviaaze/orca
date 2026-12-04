@@ -536,7 +536,7 @@
 2 src/main/host/deferred-secret-protection-report.ts
 1 src/main/host/electron-speech-services.ts
 1 src/main/host/secret-protection-report.ts
-12 src/main/index.ts # explicit second-instance profile launches use the existing serialized switch; not a per-focus path
+11 src/main/index.ts # explicit second-instance profile launches use the existing serialized switch; not a per-focus path
 2 src/main/ipc/accounts/codex-accounts.ts
 1 src/main/ipc/accounts/codex-config-sync.ts
 1 src/main/ipc/accounts/cursor-accounts.ts
@@ -601,7 +601,7 @@
 1 src/main/ipc/preflight/preflight-local-env.ts
 1 src/main/ipc/preflight/preflight-wsl-agent-detection.ts
 1 src/main/ipc/preflight/preflight-wsl-command.ts
-11 src/main/ipc/profiles/orca-profile-action-handlers.ts # action charges moved from orca-profiles.ts; the module imports on first invoke, so the sync fs helpers never run at boot
+10 src/main/ipc/profiles/orca-profile-action-handlers.ts # action charges moved from orca-profiles.ts; the module imports on first invoke, so the sync fs helpers never run at boot
 2 src/main/ipc/profiles/orca-profile-edit-handlers.ts # one user-triggered rename or delete of a profile; the module imports on first invoke
 5 src/main/ipc/profiles/orca-profile-org-members-handlers.ts
 2 src/main/ipc/profiles/orca-profiles.ts # eager list handler reads the profile index once; the action-handler name is only the lazy loader binding
@@ -1349,11 +1349,10 @@
 1 src/main/startup/plugin-startup/main-process-plugin-rpc.ts
 3 src/main/startup/plugin-startup/main-process-plugins.ts
 2 src/main/startup/profile-startup/desktop-profile-instance-lock.ts
-1 src/main/startup/profile-startup/prepare-profile-switch.ts # fork-only reviewer-approved zero-growth move of recovery from swap-active-profile.ts (4→3): exclusive one-shot user switch still recovers before destination open
+1 src/main/startup/profile-startup/prepare-profile-switch.ts # fork-only one-shot recovery, exclusively before destination open; no synchronous index read in swap-active-profile.ts
 4 src/main/startup/profile-startup/profile-startup-state.ts # fork-only only for explicit --orca-profile or asynchronously discovered pending intents: recover the cold owner before selection
 5 src/main/startup/profile-startup/profile-state-recovery-preflight.ts
 2 src/main/startup/profile-startup/single-instance-lock.ts
-3 src/main/startup/profile-startup/swap-active-profile.ts # one-shot, user-triggered profile switch: recover interrupted transfers before the destination store opens
 12 src/main/startup/pty-startup/main-process-pty-startup.ts
 1 src/main/startup/quit/main-process-quit.ts # superseded-session unlink on a rare memory-only sign-in or rotation stays ordered with the sync saves, sign-out and quit flush (#44285)
 5 src/main/startup/runtime-startup/launch-serve-mode.ts # one-shot headless serve startup split out of main-process-runtime-launch.ts for lazy desktop boot (net -1)

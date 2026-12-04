@@ -16,6 +16,22 @@ export type ProfileStateMaintenanceOptions = {
   flush?: boolean
 }
 
+export type ProfilePersistenceDisposition = 'writable' | 'held' | 'indeterminate' | 'finalized'
+let dispositions: WeakMap<StoreRuntimeState, ProfilePersistenceDisposition> | undefined
+
+function markDisposition(runtime: StoreRuntimeState, disposition: ProfilePersistenceDisposition): void {
+  ;(dispositions ??= new WeakMap()).set(runtime, disposition)
+}
+
+/** A resumption is positive proof only after every owner-side resumption step completed. */
+export function getProfileStateMaintenanceDisposition(runtime: StoreRuntimeState): ProfilePersistenceDisposition {
+  if (runtime.quitFlushStarted) { return 'finalized' }
+  const disposition = dispositions?.get(runtime)
+  if (disposition === 'indeterminate') { return disposition }
+  if (runtime.writesFrozen || runtime.profileMaintenancePending) { return 'held' }
+  return disposition ?? 'writable'
+}
+
 export function freezeProfileStateWrites(runtime: StoreRuntimeState): void {
   if (runtime.profileStateAuthority?.asynchronous) {
     throw new Error('Live profile persistence requires an awaited close')
@@ -57,6 +73,7 @@ export function beginProfileStateMaintenance(
   if (runtime.profileMaintenancePending || runtime.quitFlushStarted || runtime.writesFrozen) {
     return Promise.reject(new Error('Profile persistence is already stopped for maintenance'))
   }
+  markDisposition(runtime, 'held')
   runtime.profileMaintenancePending = true
   if (runtime.writeTimer) {
     clearTimeout(runtime.writeTimer)
@@ -65,13 +82,21 @@ export function beginProfileStateMaintenance(
   suspendGithubCachePersistence(runtime)
   const resumePreference = runtime.activeViewPreference.pauseForMaintenance()
   const resumeScheduling = () => {
+    markDisposition(runtime, 'indeterminate')
     runtime.writesFrozen = false
     runtime.profileMaintenancePending = false
     runtime.pendingProfileMaintenance = null
-    resumePreference()
-    scheduleFullProfileSave(domains.scheduling)
-    // Updates admitted while paused (or a retry it skipped) resume their routine save.
-    persistGithubCache(runtime, 'routine')
+    try {
+      resumePreference()
+      scheduleFullProfileSave(domains.scheduling)
+      // Updates admitted while paused (or a retry it skipped) resume their routine save.
+      persistGithubCache(runtime, 'routine')
+    } catch (error) {
+      runtime.writesFrozen = true
+      runtime.profileMaintenancePending = true
+      throw error
+    }
+    markDisposition(runtime, 'writable')
   }
   const paused = pauseProfileState(runtime, domains, options).then((authority) => {
     let consumed = false
@@ -81,6 +106,7 @@ export function beginProfileStateMaintenance(
           throw new Error('Profile persistence cannot resume after finalization')
         }
         consumed = true
+        markDisposition(runtime, 'indeterminate')
         await authority.resume()
         if (runtime.quitFlushStarted) {
           await runtime.profileStateAuthority?.close?.()
@@ -91,11 +117,20 @@ export function beginProfileStateMaintenance(
     }
   })
   const recoverable = paused.catch(async (error: unknown) => {
+    let restored = false
     if (await canResumeFailedMaintenance(runtime, options, error)) {
-      resumeScheduling()
-    } else {
+      try {
+        resumeScheduling()
+        restored = true
+      } catch (resumeError) {
+        console.error('[profile-maintenance] Resumption did not complete:', resumeError)
+      }
+    }
+    if (!restored) {
+      markDisposition(runtime, 'indeterminate')
       runtime.writesFrozen = true
-      await runtime.profileStateAuthority?.close?.()
+      try { await runtime.profileStateAuthority?.close?.() }
+      catch (closeError) { console.error('[profile-maintenance] Failed authority close:', closeError) }
     }
     throw error
   })

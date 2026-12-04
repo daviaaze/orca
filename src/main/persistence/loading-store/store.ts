@@ -33,6 +33,8 @@ import {
   beginProfileStateMaintenance,
   freezeProfileStateWrites,
   freezeProfileStateWritesAsync,
+  getProfileStateMaintenanceDisposition,
+  type ProfilePersistenceDisposition,
   type ProfileStateMaintenanceOptions
 } from './profile-writing/profile-state-maintenance'
 import type {
@@ -180,6 +182,10 @@ export class Store {
   }
   restoreProfilePaneIdentity(): void {
     this.profileBindings?.restorePaneIdentity()
+  }
+
+  getProfilePersistenceDisposition(): ProfilePersistenceDisposition {
+    return getProfileStateMaintenanceDisposition(this.runtime)
   }
 
   getProfileId(): string | undefined {

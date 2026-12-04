@@ -28,17 +28,17 @@ export function profileActionBoundary(ipc: IpcHandleRegistrar): IpcHandleRegistr
             throw error
           }
           const refusal = profileActionRefusal(error)
-          if (refusal.code === 'orca_browser_profile_switch_protected_state') {
+          if (refusal.code === 'orca_browser_profile_switch_protected_state' ||
+            (channel === 'orcaProfiles:resolveBrowserBlocker' && refusal.code === 'orca_profile_persistence_timeout')) {
             // Persistence-only startup must not instantiate Electron's guest singleton graph.
             const { profileBrowserBlockerPages } = await import('./profile-browser-blockers')
             const raw = args[0]
-            const targetProfileId =
-              raw &&
-              typeof raw === 'object' &&
-              'profileId' in raw &&
-              typeof raw.profileId === 'string'
+            const targetProfileId = raw && typeof raw === 'object'
+              ? 'profileId' in raw && typeof raw.profileId === 'string'
                 ? raw.profileId
-                : ''
+                : 'targetProfileId' in raw && typeof raw.targetProfileId === 'string'
+                  ? raw.targetProfileId : ''
+              : ''
             refusal.pages = profileBrowserBlockerPages(event.sender, {
               profileId: ownerId,
               store: ownerStore,

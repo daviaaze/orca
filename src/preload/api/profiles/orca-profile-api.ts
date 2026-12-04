@@ -62,7 +62,7 @@ export type OrcaProfileApi = {
   /** Expected refusals are structured; never forward a serialized IPC exception to the UI. */
   deleteProfile: (args: DeleteOrcaProfileArgs) => Promise<ProfileActionResult<OrcaProfileListState>>
   switchProfile: (args: SwitchOrcaProfileArgs) => Promise<SwitchOrcaProfileResult>
-  cancelSwitch: (profileId: string) => Promise<boolean>
+  cancelSwitch: (profileId: string, requestId: string) => Promise<boolean>
   switchProgress: () => Promise<OrcaProfileSwitchProgress | null>
   onSwitchProgress: (callback: (progress: OrcaProfileSwitchProgress | null) => void) => () => void
   onBrowserRestartRequired: (callback: () => void) => () => void

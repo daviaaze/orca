@@ -1,14 +1,12 @@
 import { useEffect, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
-import { Button } from '@/components/ui/button'
-import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { ProfileActionErrorDialog } from './ProfileActionErrorDialog'
 import { ProfileBrowserPaused } from './ProfileBrowserPaused'
 import { ProfileCreateDialogHost } from './ProfileCreateDialogHost'
 import { holdProfileInput } from '../../../../shared/orca-profiles/profile-input-hold'
+import { ProfileSwitchDialog } from './ProfileSwitchDialog'
 
 const PROFILE_ARRIVAL_KEY = 'orca-profile-arrival'
 
@@ -23,7 +21,6 @@ export function ProfileSwitchSurface(): React.JSX.Element {
   const multiple = useAppStore((s) => s.orcaProfiles.length > 1)
   const [arrival, setArrival] = useState<string | null>(null)
   const [slow, setSlow] = useState(false)
-  const [canceling, setCanceling] = useState(false)
   useEffect(() => {
     document.title = multiple && activeName ? `Orca (${activeName})` : 'Orca'
   }, [multiple, activeName])
@@ -41,9 +38,9 @@ export function ProfileSwitchSurface(): React.JSX.Element {
     }
   }, [arrival, hydrated, restorationReady, t])
   const startedAt = progress?.startedAt
+  const requestId = progress?.requestId
   useEffect(() => {
     setSlow(false)
-    setCanceling(false)
     if (startedAt === undefined) {
       return
     }
@@ -52,7 +49,7 @@ export function ProfileSwitchSurface(): React.JSX.Element {
       Math.max(0, 5_000 - (Date.now() - startedAt))
     )
     return () => window.clearTimeout(timer)
-  }, [startedAt])
+  }, [startedAt, requestId])
   const pending = progress !== null || (arrival !== null && !restorationReady)
   useEffect(() => {
     if (!pending) {
@@ -60,59 +57,32 @@ export function ProfileSwitchSurface(): React.JSX.Element {
     }
     return holdProfileInput('renderer-profile-overlay')
   }, [pending])
-  const phase =
-    !progress || progress.phase === 'opening'
-      ? t('profileUx.opening', 'Opening {{name}}', { name: progress?.name ?? arrival ?? '' })
-      : progress.phase === 'saving'
-        ? t('profileUx.saving', 'Saving the session')
-        : t('profileUx.browser', 'Preparing the browser')
+  const phase = progress?.phase === 'recovery'
+    ? t('profileUx.recoveryRequired', 'The switch could not finish safely. Restart Orca to continue.')
+    : progress?.phase === 'canceling'
+      ? t('profileUx.restoring', 'Canceling the switch and restoring your profile…')
+      : progress?.phase === 'restoring'
+        ? t('profileUx.restoringAfterFailure', 'Restoring your profile after an interrupted switch…')
+        : progress?.phase === 'browser-retiring'
+          ? t('profileUx.browserRetiring', 'Switching the browser. Cancel is unavailable once browser pages are closing.')
+          : !progress || progress.phase === 'opening'
+            ? t('profileUx.opening', 'Opening {{name}}', { name: progress?.name ?? arrival ?? '' })
+            : progress.phase === 'saving'
+              ? t('profileUx.saving', 'Saving the session')
+              : t('profileUx.browser', 'Preparing the browser')
   return (
     <>
       <ProfileBrowserPaused />
       <ProfileCreateDialogHost />
-      {pending &&
-        createPortal(
-          <div className="fixed inset-0 z-[200] flex items-center justify-center bg-background/95">
-            <div
-              role="status"
-              aria-live="polite"
-              aria-atomic="true"
-              aria-busy="true"
-              className="flex max-w-md flex-col items-center gap-3 p-6 text-center"
-            >
-              <LoadingSpinner className="size-6" />
-              <h2 className="text-base font-medium">
-                {t('profileUx.switchingTo', 'Switching to {{name}}', {
-                  name: progress?.name ?? arrival ?? ''
-                })}
-              </h2>
-              <p className="text-sm text-muted-foreground">{phase}</p>
-              {slow && (
-                <p className="text-xs text-muted-foreground">
-                  {t('profileUx.stillWorking', 'Still working… Your session is being kept safe.')}
-                </p>
-              )}
-              {progress?.canCancel && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={canceling}
-                  onClick={() => {
-                    setCanceling(true)
-                    void window.api.orcaProfiles
-                      .cancelSwitch(progress.profileId)
-                      .finally(() => setCanceling(false))
-                  }}
-                >
-                  {canceling
-                    ? t('profileUx.canceling', 'Canceling…')
-                    : t('profileUx.cancel', 'Cancel')}
-                </Button>
-              )}
-            </div>
-          </div>,
-          document.body
-        )}
+      {pending && (
+        <ProfileSwitchDialog
+          key={progress?.requestId ?? PROFILE_ARRIVAL_KEY}
+          progress={progress}
+          name={progress ? progress.name : (arrival ?? '')}
+          phase={phase}
+          slow={slow}
+        />
+      )}
       <ProfileActionErrorDialog />
     </>
   )

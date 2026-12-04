@@ -101,6 +101,7 @@ export type CreateCloudLinkedOrcaProfileArgs = {
 
 export type SwitchOrcaProfileArgs = {
   profileId: string
+  operationId?: string
 }
 
 export type TransferOrcaProfileProjectMode = 'move' | 'copy'
