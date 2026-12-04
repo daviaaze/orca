@@ -3,6 +3,8 @@ import { chmod, copyFile, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
+import { resolveCommandOnLocalPath } from '../../../ipc/command-path/command-path-resolver'
 import { scanCodexLeaseProcesses } from './codex-shared-lease-process-scan'
 
 const ENV = 'ORCA_CODEX_SHARED_LEASE'
@@ -41,9 +43,13 @@ async function fakeLauncher(script: string): Promise<number> {
 // check runs where every own-user process is readable.
 describe.skipIf(process.platform !== 'linux')('shared Codex lease process scan', () => {
   it('finds a process by the lease tag in its environment, never by the same text in its arguments', async () => {
+    const sleepPath = await resolveCommandOnLocalPath('sleep')
+    if (!sleepPath) {
+      throw new Error('The test runner PATH must contain sleep')
+    }
     const lease = `lease-${process.pid}-${Date.now()}`
     const launcher = await fakeLauncher(
-      `${ENV}=${lease} /bin/sleep 30 & ${ENV}=someone-else /bin/sh -c 'sleep 30; :' ${ENV}=${lease} & wait`
+      `${ENV}=${lease} ${quotePosixShell(sleepPath)} 30 & ${ENV}=someone-else /bin/sh -c 'sleep 30; :' ${ENV}=${lease} & wait`
     )
     const scan = () => scanCodexLeaseProcesses(ENV, launcher)
     await expect.poll(async () => (await scan())?.tagged('someone-else').length ?? 0).toBe(2)
@@ -51,9 +57,13 @@ describe.skipIf(process.platform !== 'linux')('shared Codex lease process scan',
   })
 
   it('attributes a command that cleared its environment to the chat whose command started it', async () => {
+    const sleepPath = await resolveCommandOnLocalPath('sleep')
+    if (!sleepPath) {
+      throw new Error('The test runner PATH must contain sleep')
+    }
     const lease = `lease-${process.pid}-${Date.now()}`
     const launcherPid = await fakeLauncher(
-      `${ENV}=${lease} /bin/sh -c 'env -i /bin/sleep 30; :' & wait`
+      `${ENV}=${lease} /bin/sh -c ${quotePosixShell(`env -i ${quotePosixShell(sleepPath)} 30; :`)} & wait`
     )
     const tagged = async (): Promise<number> =>
       (await scanCodexLeaseProcesses(ENV, launcherPid))?.tagged(lease).length ?? 0
