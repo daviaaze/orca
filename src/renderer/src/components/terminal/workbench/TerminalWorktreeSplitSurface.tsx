@@ -33,7 +33,7 @@ export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
 }: {
   worktreeId: string
   worktreePath: string
-  layout: TabGroupLayoutNode
+  layout: TabGroupLayoutNode | string
   focusedGroupId?: string
   isVisible: boolean
   shouldMeasureHiddenWorktree: boolean
@@ -47,6 +47,10 @@ export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
   hasPendingBackgroundMounts: boolean
   activationDeferredMountTabIds: ReadonlySet<string> | null
 }): React.JSX.Element {
+  const effectiveLayout = useMemo<TabGroupLayoutNode>(
+    () => (typeof layout === 'string' ? { type: 'leaf', groupId: layout } : layout),
+    [layout]
+  )
   const browserPageIds = useWorktreeBrowserPageIds(worktreeId)
   const needsBrowserGuestPaint = useBrowserGuestPaintRetention(browserPageIds)
   // Allowlist: only views drawn outside the layout (terminals restore from parking snapshots, chats stay mounted).
@@ -85,7 +89,7 @@ export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
     >
       {surfaceReleased ? null : (
         <TabGroupSplitLayout
-          layout={layout}
+          layout={effectiveLayout}
           worktreeId={worktreeId}
           focusedGroupId={focusedGroupId}
           isWorktreeActive={isVisible}
