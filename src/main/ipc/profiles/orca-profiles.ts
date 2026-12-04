@@ -77,12 +77,19 @@ export function registerOrcaProfileHandlers(
   ipcMain.handle('orcaProfiles:signInProgress', (): OrcaCloudSignInProgress | null =>
     getOrcaCloudSignInProgress()
   )
-  ipcMain.handle('orcaProfiles:cancelSwitch', (event, args: unknown) =>
-    isRegisteredProfileUiMainFrame(event) && cancelActiveProfileSwitch(
-      profileIdFromArgs(args),
-      args && typeof args === 'object' && 'requestId' in args && typeof args.requestId === 'string'
-        ? args.requestId : ''
-    )
+  ipcMain.handle(
+    'orcaProfiles:cancelSwitch',
+    (event, args: unknown) =>
+      isRegisteredProfileUiMainFrame(event) &&
+      cancelActiveProfileSwitch(
+        profileIdFromArgs(args),
+        args &&
+          typeof args === 'object' &&
+          'requestId' in args &&
+          typeof args.requestId === 'string'
+          ? args.requestId
+          : ''
+      )
   )
   ipcMain.handle('orcaProfiles:switchProgress', (event) =>
     isRegisteredProfileUiMainFrame(event) ? readActiveProfileSwitch() : null
