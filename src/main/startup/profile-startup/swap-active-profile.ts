@@ -38,7 +38,10 @@ export function swapActiveProfile(
       cachedName,
       options.signal,
       options.operationId,
-      () => currentStore.sealProfileMaintenanceForQuit()
+      {
+        request: () => currentStore.transitionProfileQuit('requested'),
+        abandon: () => currentStore.transitionProfileQuit('abandoned')
+      }
     )
     const context = new ProfileSwitchContext(
       newProfileId,

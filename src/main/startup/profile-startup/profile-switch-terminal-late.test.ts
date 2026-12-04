@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { browser, connector, destination, outgoing } from './profile-switch-test-fixture'
+import { browser, connector, destination } from './profile-switch-test-fixture'
 import { swapActiveProfile } from './swap-active-profile'
 import { readActiveProfileSwitch, stopActiveProfileSwitchForQuit } from './profile-switch-budget'
 import {
@@ -43,7 +43,6 @@ it('stops hidden owned browser recovery at terminal quit without reopening admis
     expect(readProfileBrowserRestartRequired()).toBe(true)
     expect(connector.resume).toHaveBeenCalledOnce()
     expect(browser.publish).not.toHaveBeenCalled()
-    expect(outgoing.getProfilePersistenceDisposition()).toBe('finalized')
     await expect(runExclusiveProfileStoreOperation(async () => {})).rejects.toThrow(
       'orca_profile_relaunch_pending'
     )

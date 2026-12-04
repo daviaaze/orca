@@ -25,33 +25,11 @@ import {
   type FeatureInteractionOperations
 } from '../../applying-settings/feature-interaction-recording'
 
-import type { StoreRuntimeState } from '../store-runtime-state'
+import type { ProfilePreferencesRuntime } from './profile-preferences-runtime'
 import { persistGithubCache } from '../github-cache/github-cache-persistence'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
 import { scheduleSave } from '../profile-writing/write-scheduling'
 import { bumpLocalWorktreeScanGeneration } from '../../../workspaces/catalog/local-worktree-scan-generation'
-
-type ProfilePreferencesRuntime = Pick<
-  StoreRuntimeState,
-  | 'activeViewPreference'
-  | 'dataFile'
-  | 'githubCacheDirty'
-  | 'githubCachePersistedAt'
-  | 'githubCacheLegacyFileHash'
-  | 'githubCachePersistenceDisabled'
-  | 'githubCachePersistTimer'
-  | 'githubCacheRetryDelayMs'
-  | 'githubCacheRows'
-  | 'githubCacheWriteListeners'
-  | 'profileMaintenancePending'
-  | 'quitFlushStarted'
-  | 'writesFrozen'
-  | 'protectedSecrets'
-  | 'runDurableMutation'
-  | 'settingsChangeListeners'
-  | 'state'
-  | 'uiChangeListeners'
->
 
 const profilePreferencesContext = Symbol('ProfilePreferences')
 type ProfilePreferencesContext = {

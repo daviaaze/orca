@@ -16,15 +16,17 @@ import {
 import type { ProfileSwitchContext } from './profile-switch-context'
 
 async function restoreStore(context: ProfileSwitchContext): Promise<void> {
-  if (context.budget.quitting) {
+  if (context.budget.quitAbandoned) {
     return
   }
   if (!context.maintenance) {
     context.storeReady = context.currentStore.getProfilePersistenceDisposition() === 'writable'
     return
   }
+  const maintenance = context.maintenance
+  context.maintenance = undefined
   try {
-    await context.maintenance.resume()
+    await maintenance.resume()
     context.storeReady = context.currentStore.getProfilePersistenceDisposition() === 'writable'
   } catch (error) {
     context.rollbackFailure = new Error('orca_profile_rollback_failed', { cause: error })
@@ -150,7 +152,7 @@ async function releaseConfirmedOwner(context: ProfileSwitchContext): Promise<voi
 
 async function retireForTerminalQuit(context: ProfileSwitchContext): Promise<void> {
   if (!context.committed) {
-    await retireDestination(context)
+    await Promise.all([restoreStore(context), retireDestination(context)])
     return
   }
   // B is the final-save owner; A's already-checkpointed maintenance must never be resumed.

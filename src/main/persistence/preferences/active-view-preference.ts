@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path'
 import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
 import type { TopLevelView } from '../../../shared/ui-chrome/ui-chrome-types'
 import { isTopLevelView } from '../../../shared/ui-chrome/top-level-view'
+import type { StoreRuntimeState } from '../loading-store/store-runtime-state'
 
 const ACTIVE_VIEW_FILE_NAME = 'active-view.json'
 const SAVE_DEBOUNCE_MS = 100
@@ -45,7 +46,11 @@ export class ActiveViewPreference {
   private quitFlushPromise: Promise<void> | null = null
   private maintenancePaused = false
 
-  constructor(dataFile: string, legacyActiveView: unknown) {
+  constructor(
+    dataFile: string,
+    legacyActiveView: unknown,
+    private readonly schedulingOwner?: Pick<StoreRuntimeState, 'profileQuitPhase'>
+  ) {
     this.file = getActiveViewPreferenceFile(dataFile)
     const storedActiveView = readActiveView(this.file)
     const fallbackActiveView = isTopLevelView(legacyActiveView) ? legacyActiveView : 'terminal'
@@ -73,13 +78,17 @@ export class ActiveViewPreference {
     return changed
   }
 
+  private get quitRequested(): boolean {
+    return this.schedulingOwner !== undefined && this.schedulingOwner.profileQuitPhase !== 'none'
+  }
+
   private scheduleSave(): void {
     // A debounce after quit flush would write unawaited during exit.
     if (this.quitFlushStarted) {
       return
     }
     this.writeGeneration += 1
-    if (this.maintenancePaused) {
+    if (this.maintenancePaused || this.quitRequested) {
       return
     }
     if (this.writeTimer) {
@@ -87,6 +96,9 @@ export class ActiveViewPreference {
     }
     this.writeTimer = setTimeout(() => {
       this.writeTimer = null
+      if (this.quitRequested) {
+        return
+      }
       void this.enqueueWrite(this.activeView, this.writeGeneration)
     }, SAVE_DEBOUNCE_MS)
   }

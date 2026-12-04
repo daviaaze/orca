@@ -173,9 +173,7 @@ export function beginDesktopCoreShutdown(
   const browserJoins = deferProfileQuitTeardowns(native.profileQuit, 'profile-browser', () =>
     native.retireBrowsers()
   )
-  const emulatorShutdown = native.profileQuit
-    ? native.profileQuit.ready.then(() => runtime?.getEmulatorBridge()?.destroyAllSessions())
-    : (runtime?.getEmulatorBridge()?.destroyAllSessions() ?? Promise.resolve())
+  const emulatorShutdown = runtime?.getEmulatorBridge()?.destroyAllSessions() ?? Promise.resolve()
   const finalStore = profile.store
   const beginSshShutdownAndFinalSave = (removalStopped: boolean, saveProfile: boolean) => {
     // Mark SSH leases detached synchronously immediately before final flush; no await may separate mutation from save.

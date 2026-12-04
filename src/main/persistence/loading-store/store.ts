@@ -34,10 +34,13 @@ import {
   freezeProfileStateWrites,
   freezeProfileStateWritesAsync,
   getProfileStateMaintenanceDisposition,
-  sealProfileStateMaintenanceForQuit,
   type ProfilePersistenceDisposition,
   type ProfileStateMaintenanceOptions
 } from './profile-writing/profile-state-maintenance'
+import {
+  transitionProfileStateQuit,
+  type ProfileQuitTransition
+} from './profile-writing/profile-state-quit'
 import type {
   ProfileStateAuthorityInitialState,
   ProfileStateStartupPaneAlias,
@@ -141,7 +144,8 @@ export class Store {
     this.runtime.state = this.state = initialState
     this.runtime.activeViewPreference = new ActiveViewPreference(
       this.runtime.dataFile,
-      this.state.ui?.activeView
+      this.state.ui?.activeView,
+      this.runtime
     )
     const adaptedProjectGroups = this.domains.adaptation.adaptFlatFolderScanProjectGroups()
     this.domains.adaptation.hydrateFolderWorkspaceDiffComments()
@@ -293,8 +297,8 @@ export class Store {
     return beginProfileStateMaintenance(this.runtime, this.domains, options)
   }
 
-  sealProfileMaintenanceForQuit(): void {
-    sealProfileStateMaintenanceForQuit(this.runtime)
+  transitionProfileQuit(phase: ProfileQuitTransition): void {
+    transitionProfileStateQuit(this.runtime, phase)
   }
 
   freezeWritesAsync(): Promise<void> {

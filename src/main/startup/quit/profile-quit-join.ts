@@ -2,7 +2,10 @@ import type { Store } from '../../persistence/loading-store/store'
 import { captureProfileStore } from '../../persistence/loading-store/store-swap'
 import { mainProcessState as state } from '../main-process-state'
 import { settleProfileStoreOperationsBeforeQuit } from '../profile-startup/profile-store-exclusion'
-import { stopActiveProfileSwitchForQuit } from '../profile-startup/profile-switch-budget'
+import {
+  abandonActiveProfileSwitchForQuit,
+  stopActiveProfileSwitchForQuit
+} from '../profile-startup/profile-switch-budget'
 import type { NamedQuitTeardown } from './quit-teardown-deadline'
 
 export type ProfileQuitPrerequisite = {
@@ -30,6 +33,7 @@ export class ProfileQuitJoin implements ProfileQuitPrerequisite {
       if (this.closed) {
         return
       }
+      this.store?.transitionProfileQuit('sealed')
       this.confirmed = true
       this.joined.resolve()
       this.decision.resolve(true)
@@ -44,6 +48,7 @@ export class ProfileQuitJoin implements ProfileQuitPrerequisite {
     if (this.confirmed || this.closed) {
       return
     }
+    abandonActiveProfileSwitchForQuit()
     this.closed = true
     // Unrelated teardown timeouts cannot invalidate a join/store already confirmed above.
     this.decision.resolve(false)

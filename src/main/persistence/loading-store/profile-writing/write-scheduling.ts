@@ -81,6 +81,7 @@ type WriteSchedulingOperationsRuntime = Pick<
   | 'pendingWrite'
   | 'profileMaintenancePending'
   | 'quitFlushStarted'
+  | 'profileQuitPhase'
   | 'writeGeneration'
   | 'writeTimer'
   | 'writesFrozen'
@@ -228,7 +229,11 @@ function scheduleDomainSave(
   // Mutations admitted during maintenance must invalidate the final durable generation too.
   runtime.writeGeneration += 1
   // A timer admitted after the final snapshot could outlive the awaited shutdown work.
-  if (runtime.quitFlushStarted || runtime.profileMaintenancePending) {
+  if (
+    runtime.quitFlushStarted ||
+    runtime.profileMaintenancePending ||
+    runtime.profileQuitPhase !== 'none'
+  ) {
     return
   }
   if (runtime.writesFrozen) {
