@@ -3,7 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { quotePosixShell } from '../../../../../shared/shell/launch/shell-argument-quoting'
-import { resolveSelectedLocalCommand } from '../../../../ipc/command-path/command-path-resolver'
+import {
+  resolveCommandOnLocalPath,
+  resolveSelectedLocalCommand
+} from '../../../../ipc/command-path/command-path-resolver'
 import { _resetPreflightCache, runPreflightCheck } from '../../../../preflight/agent-detection'
 import {
   _resetHydrateShellPathCache,
@@ -153,6 +156,11 @@ it.skipIf(process.platform === 'win32')(
 it.skipIf(process.platform === 'win32')(
   'terminates timed-out native CLI probes before publishing unavailability',
   async () => {
+    // Non-FHS hosts may lack /bin/sleep (issue number to be assigned before publication).
+    const sleepPath = await resolveCommandOnLocalPath('sleep')
+    if (!sleepPath) {
+      throw new Error('The test runner PATH must contain sleep')
+    }
     const binPath = await mkdtemp(join(tmpdir(), 'orca-preflight-timeout-'))
     const commands = ['gh', 'glab'] as const
     onTestFinished(async () => {
@@ -183,7 +191,7 @@ it.skipIf(process.platform === 'win32')(
             "trap '' TERM",
             'if [ "$1" = auth ]; then printf "Logged in\\n"; fi',
             'printf "%s\\n" "$$" > "$0.pid"',
-            'exec /bin/sleep 60'
+            `exec ${quotePosixShell(sleepPath)} 60`
           ].join('\n'),
           { mode: 0o700 }
         )
