@@ -9,6 +9,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { ProfileSwitcherMenuItems } from '@/components/orca-profiles/ProfileSwitcherMenuItems'
+import { ProfileAvatar } from '@/components/orca-profiles/ProfileAvatar'
 
 /**
  * Profile switcher for the classic sidebar footer, the layout used when the app rail is off. The rail's
@@ -19,13 +20,13 @@ import { ProfileSwitcherMenuItems } from '@/components/orca-profiles/ProfileSwit
 export function SidebarProfileMenu(): React.JSX.Element | null {
   const t = useTranslate()
   const multiProfileUi = useAppStore((s) => s.orcaProfilesMultiProfileUi)
-  const activeInitials = useAppStore(
-    (s) => s.orcaProfiles.find((profile) => profile.id === s.activeOrcaProfileId)?.avatar.initials
-  )
+  const profiles = useAppStore((s) => s.orcaProfiles)
+  const activeProfileId = useAppStore((s) => s.activeOrcaProfileId)
+  const active = profiles.find((profile) => profile.id === activeProfileId)
   if (!multiProfileUi) {
     return null
   }
-  const label = t('orcaProfiles.switcher.menu', 'Profiles')
+  const label = t('profileUx.identity', 'Profile: {{name}}', { name: active?.name ?? '' })
   return (
     <DropdownMenu modal={false}>
       <Tooltip>
@@ -33,17 +34,14 @@ export function SidebarProfileMenu(): React.JSX.Element | null {
           <DropdownMenuTrigger asChild>
             <Button
               variant="ghost"
-              size="icon-xs"
+              size="xs"
               type="button"
               aria-label={label}
-              className="text-muted-foreground"
+              title={label}
+              className="min-w-0 max-w-40 gap-1.5 text-muted-foreground"
             >
-              <span
-                aria-hidden
-                className="flex size-4 items-center justify-center rounded-full bg-foreground/15 text-[9px] font-semibold text-foreground"
-              >
-                {activeInitials ?? '?'}
-              </span>
+              {active && <ProfileAvatar profile={active} profiles={profiles} />}
+              <span className="truncate">{active?.name}</span>
             </Button>
           </DropdownMenuTrigger>
         </TooltipTrigger>

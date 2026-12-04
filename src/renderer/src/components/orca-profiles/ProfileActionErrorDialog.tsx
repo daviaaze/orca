@@ -1,0 +1,112 @@
+import { useAppStore } from '@/store'
+import { useState } from 'react'
+import { useTranslate } from '@/i18n/use-translate'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle
+} from '@/components/ui/dialog'
+import { DialogCancel } from '@/components/ui/dialog-parts'
+import { profileFailureText } from './profile-failure-text'
+
+export function ProfileActionErrorDialog(): React.JSX.Element {
+  const t = useTranslate()
+  const failure = useAppStore((s) => s.orcaProfileFailure)
+  const operation = useAppStore((s) => s.orcaProfileFailureOperation)
+  const target = useAppStore((s) => s.orcaProfileRetryTargetId)
+  const [busy, setBusy] = useState(false)
+  const open = Boolean(failure && (operation === 'switch' || operation === 'transfer'))
+  const resolvePage = async (id: string, close: boolean): Promise<void> => {
+    setBusy(true)
+    try {
+      const result = await window.api.orcaProfiles.resolveBrowserBlocker(
+        id,
+        close ? 'close' : 'show'
+      )
+      if (result.status === 'refused') {
+        useAppStore.setState({ orcaProfileFailure: result })
+        return
+      }
+      const state = useAppStore.getState()
+      if (close) {
+        state.closeBrowserPage(result.pageId)
+        if (target) await state.switchOrcaProfile(target)
+      } else {
+        if (result.worktreeId) {
+          state.setActiveWorktree(result.worktreeId)
+          state.focusBrowserTabInWorktree(result.worktreeId, result.pageId, { surfacePane: true })
+        }
+        useAppStore.setState({ orcaProfileFailure: null })
+      }
+    } catch (error) {
+      console.warn('[profiles] Browser blocker action failed:', error)
+      useAppStore.setState({
+        orcaProfileFailure: { status: 'refused', code: 'unknown_profile_error' }
+      })
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(value) => !value && useAppStore.setState({ orcaProfileFailure: null })}
+    >
+      <DialogContent size="form">
+        <DialogHeader>
+          <DialogTitle>
+            {t('profileUx.actionFailed', 'Profile action could not be completed')}
+          </DialogTitle>
+          <DialogDescription>{failure && profileFailureText(failure, t)}</DialogDescription>
+        </DialogHeader>
+        {failure && (
+          <details className="text-xs text-muted-foreground">
+            <summary>{t('profileUx.details', 'Details')}</summary>
+            <code>{failure.code}</code>
+          </details>
+        )}
+        {failure?.pages?.map((page) => (
+          <div key={page.id} className="space-y-2 rounded-md border p-3">
+            <p className="truncate text-sm" title={page.title}>
+              {page.title}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                onClick={() => void resolvePage(page.id, false)}
+              >
+                {t('profileUx.showTab', 'Show tab')}
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={busy}
+                onClick={() => void resolvePage(page.id, true)}
+              >
+                {t('profileUx.closeTabSwitch', 'Close tab and switch')}
+              </Button>
+            </div>
+          </div>
+        ))}
+        <DialogFooter>
+          <DialogCancel>{t('profileUx.close', 'Close')}</DialogCancel>
+          {failure?.browserPaused ? (
+            <Button size="sm" onClick={() => void window.api.app.restart()}>
+              {t('profileUx.restart', 'Restart Orca')}
+            </Button>
+          ) : target && operation === 'switch' ? (
+            <Button size="sm" onClick={() => void useAppStore.getState().switchOrcaProfile(target)}>
+              {t('profileUx.retry', 'Try again')}
+            </Button>
+          ) : null}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}

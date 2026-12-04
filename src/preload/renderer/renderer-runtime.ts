@@ -76,12 +76,12 @@ let releaseHeldInput: (() => void) | undefined
 
 function holdUpdateInput(requestId: string): void {
   inputHolds.add(requestId)
-  const body = document.body
-  if (body && !releaseHeldInput) {
-    const previous = body.inert
-    body.inert = true
+  const root = document.getElementById('root')
+  if (root && !releaseHeldInput) {
+    const previous = root.inert
+    root.inert = true
     releaseHeldInput = () => {
-      body.inert = previous
+      root.inert = previous
     }
   }
 }

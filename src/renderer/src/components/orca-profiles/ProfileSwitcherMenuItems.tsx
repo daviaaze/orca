@@ -8,6 +8,7 @@ import {
   DropdownMenuRadioItem
 } from '@/components/ui/dropdown-menu'
 import { nextNewProfileName } from './new-profile-name'
+import { ProfileAvatar } from './ProfileAvatar'
 
 /**
  * The profile list (radio, active one marked) plus "New profile", as dropdown rows. Shared by the app
@@ -59,13 +60,10 @@ export function ProfileSwitcherMenuItems(): React.JSX.Element {
       <DropdownMenuRadioGroup value={activeProfileId ?? undefined} onValueChange={handleSwitch}>
         {profiles.map((profile) => (
           <DropdownMenuRadioItem key={profile.id} value={profile.id} disabled={switching}>
-            <span
-              aria-hidden
-              className="flex size-3.5 shrink-0 items-center justify-center rounded-full bg-foreground/15 text-[9px] font-semibold text-foreground"
-            >
-              {profile.avatar.initials}
+            <ProfileAvatar profile={profile} profiles={profiles} />
+            <span className="truncate" title={profile.name}>
+              {profile.name}
             </span>
-            <span className="truncate">{profile.name}</span>
             {switchingToId === profile.id ? (
               <Loader2
                 className="ml-auto size-3.5 shrink-0 animate-spin"

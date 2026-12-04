@@ -23,9 +23,11 @@ function profileGuests(profileId: string): WebContents[] {
 }
 
 /** A profile checkpoint saves tab models, not arbitrary live forms, dialogs, POSTs or agent state. */
-export function assertBrowserProfileGuestsRestorable(profileId: string, bridge: GuestBridge): void {
-  browserManager.assertProfileSwitchReady()
-  for (const contents of profileGuests(profileId)) {
+export function protectedBrowserProfileGuests(
+  profileId: string,
+  bridge: GuestBridge
+): WebContents[] {
+  return profileGuests(profileId).filter((contents) => {
     const pageId = browserManager.getManagedBrowserGuestContext(contents.id)?.browserPageId
     const protection = readBrowserGuestDiscardAdmission(contents, false)
     if (
@@ -37,11 +39,20 @@ export function assertBrowserProfileGuestsRestorable(profileId: string, bridge: 
           browserManager.isGuestMemoryProtected(pageId) ||
           bridge?.isRoutedPage(pageId) ||
           bridge?.holdsPageNetworkState(pageId)))
-    ) {
-      throw new Error(
-        `orca_browser_profile_switch_protected_state: ${contents.id} (${protection.reason})`
-      )
-    }
+    )
+      return true
+    return false
+  })
+}
+
+export function assertBrowserProfileGuestsRestorable(profileId: string, bridge: GuestBridge): void {
+  browserManager.assertProfileSwitchReady()
+  const contents = protectedBrowserProfileGuests(profileId, bridge)[0]
+  if (contents) {
+    const protection = readBrowserGuestDiscardAdmission(contents, false)
+    throw new Error(
+      `orca_browser_profile_switch_protected_state: ${contents.id} (${protection.reason})`
+    )
   }
 }
 

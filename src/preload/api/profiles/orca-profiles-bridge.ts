@@ -12,6 +12,7 @@ import {
 import { prepareAndInvokeAppRestart } from '../../renderer/restart/renderer-restart-wiring'
 import { awaitBeforeUnloadCheckpoint } from '../../renderer/renderer-runtime'
 import { rendererProfileSessionOwner } from '../../renderer/profile-session-writes'
+import type { OrcaProfileSwitchProgress } from '../../../shared/orca-profiles/profile-action-result'
 
 export const orcaProfilesApi = {
   initialManagedDevice:
@@ -37,6 +38,18 @@ export const orcaProfilesApi = {
   deleteProfile: (args) => ipcRenderer.invoke('orcaProfiles:delete', args),
   switchProfile: (args): Promise<SwitchOrcaProfileResult> =>
     ipcRenderer.invoke('orcaProfiles:switch', args),
+  cancelSwitch: (profileId) => ipcRenderer.invoke('orcaProfiles:cancelSwitch', { profileId }),
+  switchProgress: () => ipcRenderer.invoke('orcaProfiles:switchProgress'),
+  onSwitchProgress: (
+    callback: (progress: OrcaProfileSwitchProgress | null) => void
+  ): (() => void) => {
+    const listener = (_event: unknown, progress: OrcaProfileSwitchProgress | null): void =>
+      callback(progress)
+    ipcRenderer.on('orcaProfiles:switchProgress', listener)
+    return () => ipcRenderer.removeListener('orcaProfiles:switchProgress', listener)
+  },
+  resolveBrowserBlocker: (id, action) =>
+    ipcRenderer.invoke('orcaProfiles:resolveBrowserBlocker', { id, action }),
   onProfileSwitched: (callback: (warning?: boolean) => void): (() => void) => {
     const listener = (_event: unknown, warning: unknown): void => callback(warning === true)
     ipcRenderer.on(ORCA_PROFILE_SWITCHED_CHANNEL, listener)

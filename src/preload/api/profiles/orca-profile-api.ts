@@ -39,6 +39,11 @@ import type {
   OrcaCloudConsoleOpenArgs,
   OrcaCloudConsoleOpenResult
 } from '../../../shared/orca-cloud-console'
+import type {
+  OrcaProfileSwitchProgress,
+  ProfileActionResult,
+  ResolveProfileBrowserBlockerResult
+} from '../../../shared/orca-profiles/profile-action-result'
 
 export type OrcaProfileApi = {
   /** True when main detected an OS managed policy at birth, before async authStatus resolves. */
@@ -47,14 +52,23 @@ export type OrcaProfileApi = {
   authStatus: () => Promise<OrcaProfileAuthStatus>
   /** Fires when main changed the stored auth status on its own (e.g. a revoked session). */
   onAuthStatusChanged: (callback: () => void) => () => void
-  createLocal: (args?: CreateLocalOrcaProfileArgs) => Promise<CreateLocalOrcaProfileResult>
+  createLocal: (
+    args?: CreateLocalOrcaProfileArgs
+  ) => Promise<ProfileActionResult<CreateLocalOrcaProfileResult>>
   createCloudLinked: (
     args?: CreateCloudLinkedOrcaProfileArgs
   ) => Promise<CreateCloudLinkedOrcaProfileResult>
-  renameProfile: (args: RenameOrcaProfileArgs) => Promise<OrcaProfileListState>
-  /** Rejects for a profile that is active, the default, signed in, or was open during this run. */
-  deleteProfile: (args: DeleteOrcaProfileArgs) => Promise<OrcaProfileListState>
+  renameProfile: (args: RenameOrcaProfileArgs) => Promise<ProfileActionResult<OrcaProfileListState>>
+  /** Expected refusals are structured; never forward a serialized IPC exception to the UI. */
+  deleteProfile: (args: DeleteOrcaProfileArgs) => Promise<ProfileActionResult<OrcaProfileListState>>
   switchProfile: (args: SwitchOrcaProfileArgs) => Promise<SwitchOrcaProfileResult>
+  cancelSwitch: (profileId: string) => Promise<boolean>
+  switchProgress: () => Promise<OrcaProfileSwitchProgress | null>
+  onSwitchProgress: (callback: (progress: OrcaProfileSwitchProgress | null) => void) => () => void
+  resolveBrowserBlocker: (
+    id: string,
+    action: 'show' | 'close'
+  ) => Promise<ResolveProfileBrowserBlockerResult>
   /** Fires in every window once an in-process switch committed; each window reloads itself on receipt. */
   onProfileSwitched: (callback: (warning?: boolean) => void) => () => void
   transferProject: (

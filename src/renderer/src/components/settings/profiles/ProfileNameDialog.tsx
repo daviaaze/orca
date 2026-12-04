@@ -1,4 +1,4 @@
-import React, { useId, useState } from 'react'
+import React, { useEffect, useId, useState } from 'react'
 import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
@@ -18,6 +18,8 @@ import {
   ORCA_PROFILE_NAME_MAX_LENGTH
 } from '../../../../../shared/orca-profiles/orca-profile-edits'
 import type { OrcaProfileSummary } from '../../../../../shared/orca-profiles/orca-profiles'
+import { ProfileScope } from '@/components/orca-profiles/ProfileScope'
+import { profileFailureText } from '@/components/orca-profiles/profile-failure-text'
 
 export type ProfileNameDialogTarget =
   | { kind: 'create'; suggestedName: string }
@@ -39,12 +41,16 @@ export function ProfileNameDialog({
   const errorId = useId()
   const [value, setValue] = useState('')
   const [busy, setBusy] = useState(false)
+  const failure = useAppStore((s) => s.orcaProfileFailure)
   // Seed on every open so a cancelled draft cannot reappear; the last target stays while the dialog closes.
   const [shown, setShown] = useState(target)
   if (target && target !== shown) {
     setShown(target)
     setValue(target.kind === 'create' ? target.suggestedName : target.profile.name)
   }
+  useEffect(() => {
+    if (target) useAppStore.setState({ orcaProfileFailure: null })
+  }, [target])
 
   const name = normalizeOrcaProfileName(value)
   const taken =
@@ -94,6 +100,7 @@ export function ProfileNameDialog({
             </DialogDescription>
           ) : null}
         </DialogHeader>
+        {shown?.kind === 'create' && <ProfileScope />}
         <div className="grid gap-1.5">
           <Label htmlFor={inputId} variant="dialog-field">
             {t('orcaProfiles.manage.nameLabel', 'Name')}
@@ -121,6 +128,7 @@ export function ProfileNameDialog({
               {t('orcaProfiles.manage.nameTaken', 'Another profile already has this name.')}
             </DialogError>
           ) : null}
+          {failure && <DialogError>{profileFailureText(failure, t)}</DialogError>}
         </div>
         <DialogFooter>
           <DialogCancel />

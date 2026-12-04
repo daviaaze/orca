@@ -27,27 +27,34 @@ export function createWebOrcaProfilesApi(): Partial<PreloadApi> {
       onAuthStatusChanged: () => noopUnsubscribe,
       onProfileSwitched: () => noopUnsubscribe,
       onSignInProgressChanged: () => noopUnsubscribe,
-      createLocal: () =>
-        Promise.resolve({
-          activeProfileId: DEFAULT_LOCAL_ORCA_PROFILE_ID,
-          profiles: [createDefaultLocalOrcaProfile(0)],
-          profile: createDefaultLocalOrcaProfile(0)
-        }),
+      createLocal: async () => ({
+        status: 'refused',
+        code: 'orca_profiles_unavailable_in_browser'
+      }),
       createCloudLinked: async () => ({
         status: 'unconfigured',
         auth: await webOrcaProfileAuthStatus()
       }),
-      renameProfile: () => Promise.reject(new Error('orca_profiles_unavailable_in_browser')),
-      deleteProfile: () => Promise.reject(new Error('orca_profiles_unavailable_in_browser')),
+      renameProfile: async () => ({
+        status: 'refused',
+        code: 'orca_profiles_unavailable_in_browser'
+      }),
+      deleteProfile: async () => ({
+        status: 'refused',
+        code: 'orca_profiles_unavailable_in_browser'
+      }),
       switchProfile: () => Promise.resolve({ status: 'already-active' }),
-      transferProject: (args) =>
-        Promise.resolve({
-          status: 'duplicate-target',
-          sourceProfileId: args.sourceProfileId,
-          targetProfileId: args.targetProfileId,
-          sourceRepoId: args.repoId,
-          duplicateRepoId: args.repoId
-        }),
+      cancelSwitch: async () => false,
+      switchProgress: async () => null,
+      onSwitchProgress: () => noopUnsubscribe,
+      resolveBrowserBlocker: async () => ({
+        status: 'refused',
+        code: 'orca_profiles_unavailable_in_browser'
+      }),
+      transferProject: async () => ({
+        status: 'refused',
+        code: 'orca_profiles_unavailable_in_browser'
+      }),
       findProjectProfiles: async () => ({ projects: [] }),
       connectCurrent: async () => ({
         status: 'unconfigured',

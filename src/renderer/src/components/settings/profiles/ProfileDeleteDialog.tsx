@@ -10,8 +10,10 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
-import { DialogCancel, DialogWarning } from '@/components/ui/dialog-parts'
+import { DialogCancel, DialogError, DialogWarning } from '@/components/ui/dialog-parts'
 import type { OrcaProfileSummary } from '../../../../../shared/orca-profiles/orca-profiles'
+import { ProfileScope } from '@/components/orca-profiles/ProfileScope'
+import { profileFailureText } from '@/components/orca-profiles/profile-failure-text'
 
 export function ProfileDeleteDialog({
   profile,
@@ -22,6 +24,7 @@ export function ProfileDeleteDialog({
 }): React.JSX.Element {
   const t = useTranslate()
   const [busy, setBusy] = useState(false)
+  const failure = useAppStore((s) => s.orcaProfileFailure)
   // The name stays in the title while the dialog closes.
   const [shown, setShown] = useState(profile)
   if (profile && profile !== shown) {
@@ -33,10 +36,9 @@ export function ProfileDeleteDialog({
       return
     }
     setBusy(true)
-    // A failure is reported by the store; either way the list is what it now is.
-    await useAppStore.getState().deleteOrcaProfile(profile.id)
+    const deleted = await useAppStore.getState().deleteOrcaProfile(profile.id)
     setBusy(false)
-    onClose()
+    if (deleted) onClose()
   }
 
   return (
@@ -55,12 +57,14 @@ export function ProfileDeleteDialog({
             )}
           </DialogDescription>
         </DialogHeader>
+        <ProfileScope />
         <DialogWarning>
           {t(
             'orcaProfiles.manage.deleteTerminalsWarning',
             'Terminals still running in this profile are not stopped. Close them first.'
           )}
         </DialogWarning>
+        {failure && <DialogError>{profileFailureText(failure, t)}</DialogError>}
         <DialogFooter>
           <DialogCancel />
           <Button
