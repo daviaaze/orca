@@ -65,7 +65,7 @@ export type OrcaProfileApi = {
   cancelSwitch: (profileId: string, requestId: string) => Promise<boolean>
   switchProgress: () => Promise<OrcaProfileSwitchProgress | null>
   onSwitchProgress: (callback: (progress: OrcaProfileSwitchProgress | null) => void) => () => void
-  onBrowserRestartRequired: (callback: () => void) => () => void
+  onBrowserPausedChanged: (callback: (paused: boolean) => void) => () => void
   resolveBrowserBlocker: (
     id: string,
     action: 'show' | 'close',

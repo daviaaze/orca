@@ -14,6 +14,7 @@ export type OrcaProfileActionState = Pick<
   | 'orcaProfileRetryTargetId'
   | 'orcaProfileFailureRequestId'
   | 'orcaProfileBrowserPaused'
+  | 'orcaProfileBrowserPauseRevision'
   | 'orcaProfiles'
   | 'orcaProfileProgress'
   | 'fetchOrcaProfileAuthStatus'

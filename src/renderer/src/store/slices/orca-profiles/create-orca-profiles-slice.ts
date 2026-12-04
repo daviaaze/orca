@@ -17,7 +17,10 @@ import type {
   SwitchOrcaProfileResult
 } from '../../../../../shared/orca-profiles/profile-action-result'
 import { createOrcaProfileActionHandlers } from './orca-profile-action-handlers'
-import type { OrcaProfileFailureState } from './orca-profile-failure-scope'
+import {
+  reconcileOrcaProfileBrowserFailure,
+  type OrcaProfileFailureState
+} from './orca-profile-failure-scope'
 export type OrcaProfilesSlice = OrcaProfilesAuthActions &
   OrcaProfileFailureState & {
     orcaProfiles: OrcaProfileSummary[]
@@ -32,6 +35,7 @@ export type OrcaProfilesSlice = OrcaProfilesAuthActions &
     /** Profiles this run has had open; deleting one of them needs a restart first. */
     orcaProfilesOpenedThisRun: string[]
     orcaProfileProgress: OrcaProfileSwitchProgress | null
+    setOrcaProfileBrowserPaused: (paused: boolean) => void
     fetchOrcaProfiles: () => Promise<void>
     fetchOrcaProfileAuthStatus: () => Promise<OrcaProfileAuthStatus | null>
     createLocalOrcaProfile: (name?: string) => Promise<OrcaProfileSummary | null>
@@ -63,8 +67,19 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
   orcaProfileFailureRequestId: null,
   orcaProfileRetryTargetId: null,
   orcaProfileBrowserPaused: false,
+  orcaProfileBrowserPauseRevision: 0,
+
+  setOrcaProfileBrowserPaused: (paused) => {
+    const state = get()
+    set({
+      orcaProfileBrowserPaused: paused,
+      orcaProfileBrowserPauseRevision: state.orcaProfileBrowserPauseRevision + 1,
+      orcaProfileFailure: reconcileOrcaProfileBrowserFailure(state.orcaProfileFailure, paused)
+    })
+  },
 
   fetchOrcaProfiles: async () => {
+    const browserPauseRevision = get().orcaProfileBrowserPauseRevision
     set({ orcaProfilesLoading: true })
     try {
       const [state, authStatus] = await Promise.all([
@@ -76,7 +91,9 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
         orcaProfiles: state.profiles,
         orcaProfilesMultiProfileUi: state.multiProfileUi,
         orcaProfilesOpenedThisRun: state.openedThisRunProfileIds,
-        orcaProfileBrowserPaused: get().orcaProfileBrowserPaused || state.browserPaused === true,
+        ...(get().orcaProfileBrowserPauseRevision === browserPauseRevision
+          ? { orcaProfileBrowserPaused: state.browserPaused === true }
+          : {}),
         orcaProfileAuthStatus: authStatus,
         orcaProfilesLoading: false
       })

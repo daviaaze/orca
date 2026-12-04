@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/dialog'
 import { DialogCancel } from '@/components/ui/dialog-parts'
 import { profileFailureText } from './profile-failure-text'
+import { reconcileOrcaProfileBrowserFailure } from '@/store/slices/orca-profiles/orca-profile-failure-scope'
 
 async function resolveProfileBrowserPage(
   id: string,
@@ -19,6 +20,7 @@ async function resolveProfileBrowserPage(
   target: string | null,
   requestId: string | null
 ): Promise<void> {
+  const browserPauseRevision = useAppStore.getState().orcaProfileBrowserPauseRevision
   try {
     const result = await window.api.orcaProfiles.resolveBrowserBlocker(
       id,
@@ -30,9 +32,19 @@ async function resolveProfileBrowserPage(
       return
     }
     if (result.status === 'refused') {
-      useAppStore.setState((current) =>
-        current.orcaProfileFailureRequestId === requestId ? { orcaProfileFailure: result } : current
-      )
+      useAppStore.setState((current) => {
+        if (current.orcaProfileFailureRequestId !== requestId) {
+          return current
+        }
+        const paused =
+          current.orcaProfileBrowserPauseRevision === browserPauseRevision
+            ? current.orcaProfileBrowserPaused || result.browserPaused === true
+            : current.orcaProfileBrowserPaused
+        return {
+          orcaProfileBrowserPaused: paused,
+          orcaProfileFailure: reconcileOrcaProfileBrowserFailure(result, paused)
+        }
+      })
       return
     }
     if (close) {
@@ -68,6 +80,7 @@ export function ProfileActionErrorDialog(): React.JSX.Element {
   const target = useAppStore((s) => s.orcaProfileRetryTargetId)
   const requestId = useAppStore((s) => s.orcaProfileFailureRequestId)
   const progress = useAppStore((s) => s.orcaProfileProgress)
+  const browserPaused = useAppStore((s) => s.orcaProfileBrowserPaused)
   const [busy, setBusy] = useState(false)
   const open = Boolean(!progress && failure && (operation === 'switch' || operation === 'transfer'))
   const resolvePage = (id: string, close: boolean): void => {
@@ -79,10 +92,12 @@ export function ProfileActionErrorDialog(): React.JSX.Element {
       open={open}
       onOpenChange={(value) =>
         !value &&
-        useAppStore.setState({
-          orcaProfileFailure: null,
-          orcaProfileFailureRequestId: null
-        })
+        useAppStore.setState((current) =>
+          current.orcaProfileFailureRequestId === requestId &&
+          current.orcaProfileFailure === failure
+            ? { orcaProfileFailure: null, orcaProfileFailureRequestId: null }
+            : current
+        )
       }
     >
       <DialogContent size="form">
@@ -125,7 +140,7 @@ export function ProfileActionErrorDialog(): React.JSX.Element {
         ))}
         <DialogFooter>
           <DialogCancel>{t('profileUx.close', 'Close')}</DialogCancel>
-          {failure?.browserPaused ? (
+          {browserPaused ? (
             <Button size="sm" onClick={() => void window.api.app.restart()}>
               {t('profileUx.restart', 'Restart Orca')}
             </Button>
