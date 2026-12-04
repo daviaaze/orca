@@ -35,6 +35,10 @@ export function createProfileLaunchActivation(options: {
         options.activate(argv)
       })
       .catch(async (error) => {
+        // A clean user cancellation drops the pending launch without a second dialog.
+        if (error instanceof Error && error.message === 'orca_profile_switch_canceled') {
+          return
+        }
         await (options.onFailure ?? showProfileLaunchFailure)(error)
       })
     pending = operation
