@@ -7,11 +7,33 @@ export type OrcaProfileFailureState = {
   orcaProfileFailureRequestId: string | null
   orcaProfileRetryTargetId: string | null
   orcaProfileBrowserPaused: boolean
+  /** Incremented only by authoritative push events, not list/action snapshots. */
+  orcaProfileBrowserPauseRevision: number
 }
 export type OrcaProfileFailureScope = {
   requestId: string
   current(): boolean
   publish(failure: OrcaProfileRefusal): void
+}
+
+export function reconcileOrcaProfileBrowserFailure(
+  failure: OrcaProfileRefusal | null,
+  paused: boolean
+): OrcaProfileRefusal | null {
+  if (!failure) {
+    return null
+  }
+  if (
+    !paused &&
+    (failure.code === 'orca_browser_profile_rollback_failed_restart_required' ||
+      (failure.code === 'orca_browser_profile_switch_pending' && failure.browserPaused))
+  ) {
+    return null
+  }
+  if (failure.browserPaused === paused) {
+    return failure
+  }
+  return { ...failure, browserPaused: paused }
 }
 
 export function beginOrcaProfileFailureScope(
@@ -21,6 +43,7 @@ export function beginOrcaProfileFailureScope(
   targetId: string | null = null
 ): OrcaProfileFailureScope {
   const requestId = createNonSecureContextUuid()
+  const browserPauseRevision = get().orcaProfileBrowserPauseRevision
   set({
     orcaProfileFailure: null,
     orcaProfileFailureOperation: operation,
@@ -32,13 +55,21 @@ export function beginOrcaProfileFailureScope(
     requestId,
     current,
     publish: (failure) => {
-      // Process-wide restart state cannot be cleared by an older request's healthy snapshot.
-      if (failure.browserPaused) {
-        set({ orcaProfileBrowserPaused: true })
+      const state = get()
+      // A later admission event wins in both directions over this request's snapshot.
+      const paused =
+        state.orcaProfileBrowserPauseRevision === browserPauseRevision
+          ? state.orcaProfileBrowserPaused || failure.browserPaused === true
+          : state.orcaProfileBrowserPaused
+      if (paused !== state.orcaProfileBrowserPaused) {
+        set({ orcaProfileBrowserPaused: paused })
       }
       if (current()) {
         set({
-          orcaProfileFailure: failure.code === 'orca_profile_switch_canceled' ? null : failure
+          orcaProfileFailure:
+            failure.code === 'orca_profile_switch_canceled'
+              ? null
+              : reconcileOrcaProfileBrowserFailure(failure, paused)
         })
       }
     }

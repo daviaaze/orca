@@ -52,9 +52,11 @@ export function registerOrcaProfileSwitchIpcBridge(unsubs: (() => void)[]): void
     console.warn('[profile-swap] Could not read the profile completion notice:', error)
   }
   const api = window.api.orcaProfiles
-  if (typeof api?.onBrowserRestartRequired === 'function') {
+  if (typeof api?.onBrowserPausedChanged === 'function') {
     unsubs.push(
-      api.onBrowserRestartRequired(() => useAppStore.setState({ orcaProfileBrowserPaused: true }))
+      api.onBrowserPausedChanged((paused) =>
+        useAppStore.getState().setOrcaProfileBrowserPaused(paused)
+      )
     )
   }
   if (typeof api?.onSwitchProgress === 'function') {

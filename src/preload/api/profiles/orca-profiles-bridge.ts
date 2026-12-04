@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import { ORCA_PROFILE_BROWSER_PAUSED_CHANGED_CHANNEL } from '../../../shared/orca-profiles/profile-action-result'
 import type { PreloadApi } from '../../api-types'
 import {
   ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL,
@@ -53,10 +54,10 @@ export const orcaProfilesApi = {
     ipcRenderer.on('orcaProfiles:switchProgress', listener)
     return () => ipcRenderer.removeListener('orcaProfiles:switchProgress', listener)
   },
-  onBrowserRestartRequired: (callback: () => void): (() => void) => {
-    const listener = (): void => callback()
-    ipcRenderer.on('orcaProfiles:browserRestartRequired', listener)
-    return () => ipcRenderer.removeListener('orcaProfiles:browserRestartRequired', listener)
+  onBrowserPausedChanged: (callback: (paused: boolean) => void): (() => void) => {
+    const listener = (_event: unknown, paused: boolean): void => callback(paused)
+    ipcRenderer.on(ORCA_PROFILE_BROWSER_PAUSED_CHANGED_CHANNEL, listener)
+    return () => ipcRenderer.removeListener(ORCA_PROFILE_BROWSER_PAUSED_CHANGED_CHANNEL, listener)
   },
   resolveBrowserBlocker: (id, action, targetProfileId) =>
     ipcRenderer.invoke('orcaProfiles:resolveBrowserBlocker', { id, action, targetProfileId }),

@@ -1,4 +1,5 @@
 import { getProfileUIWindows } from './profile-ui-windows'
+import { ORCA_PROFILE_BROWSER_PAUSED_CHANGED_CHANNEL } from '../../../shared/orca-profiles/profile-action-result'
 
 let browserRestartRequired = false
 
@@ -20,7 +21,7 @@ function broadcastBrowserRestartState(): void {
   for (const window of getProfileUIWindows()) {
     try {
       if (!window.webContents.isDestroyed()) {
-        window.webContents.send('orcaProfiles:browserRestartRequired')
+        window.webContents.send(ORCA_PROFILE_BROWSER_PAUSED_CHANGED_CHANNEL, browserRestartRequired)
       }
     } catch (error) {
       console.warn('[profiles] Browser restart notice delivery failed:', error)

@@ -1,3 +1,6 @@
+/** Current browser admission pause state; recovery does not require a renderer reload. */
+export const ORCA_PROFILE_BROWSER_PAUSED_CHANGED_CHANNEL = 'orcaProfiles:browserPausedChanged'
+
 export type OrcaProfileBlockerPage = { id: string; title: string }
 
 export type OrcaProfileRefusal = {
