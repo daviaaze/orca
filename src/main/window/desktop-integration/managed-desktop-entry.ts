@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 
 const MAX_ENTRY_BYTES = 64 * 1024
 
-async function readManagedEntry(
+export async function readManagedEntry(
   path: string,
   ownership: readonly string[]
 ): Promise<string | undefined> {

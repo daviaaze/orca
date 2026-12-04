@@ -1,4 +1,24 @@
 {
+  "profileLauncher": {
+    "notFoundTitle": "Perfil não encontrado",
+    "notFoundDetail": "O perfil solicitado não existe neste armazenamento do Orca. Abrir o perfil padrão em vez dele?",
+    "openDefault": "Abrir o perfil padrão",
+    "quit": "Sair",
+    "refusedTitle": "Não foi possível trocar de perfil",
+    "missingReason": "O perfil solicitado não existe neste armazenamento do Orca. Escolha um perfil existente no Orca.",
+    "invalidReason": "Este atalho tem um identificador de perfil inválido. Escolha um perfil no Orca para recriar o atalho.",
+    "busyReason": "O Orca já está trocando de perfil ou se preparando para reiniciar. Aguarde a conclusão e tente novamente.",
+    "quittingReason": "O Orca está fechando. Aguarde o fechamento e abra este atalho novamente.",
+    "startupReason": "O Orca não conseguiu concluir a inicialização. Feche o Orca e tente abrir este atalho novamente.",
+    "browserReason": "O navegador interno tem abas com trabalho não salvo ou em andamento. Conclua ou feche essas abas no Orca e tente novamente.",
+    "saveReason": "O Orca não conseguiu salvar o perfil atual a tempo. Mantenha o Orca aberto e tente novamente após o salvamento terminar.",
+    "restartReason": "O Orca não conseguiu restaurar o perfil com segurança. Reinicie o Orca antes de trocar de perfil.",
+    "policyReason": "Sua organização exige um perfil conectado a uma conta. Abra o Orca e escolha um perfil permitido.",
+    "changedReason": "O perfil selecionado mudou enquanto o Orca preparava a troca. Escolha o perfil novamente no Orca.",
+    "transferReason": "Não foi possível concluir a movimentação de um projeto. Abra o Orca, conclua ou tente mover o projeto novamente e depois tente trocar de perfil.",
+    "unknownReason": "O Orca não conseguiu concluir a troca de perfil solicitada. Confira o perfil atual no Orca e tente novamente.",
+    "close": "Fechar"
+  },
   "profileUx": {
     "browserRetiring": "Alternando o navegador. O cancelamento fica indisponível quando as páginas começam a fechar.",
     "restoringAfterFailure": "Restaurando seu perfil após uma troca interrompida…",

@@ -1,5 +1,7 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { createProfileLaunchActivation } from './profile-launch-activation'
+
+vi.mock('./profile-launch-dialogs', () => ({ showProfileLaunchFailure: vi.fn() }))
 
 it('holds documents and ordinary activations behind queued startup and profile switches', async () => {
   const ready = Promise.withResolvers<boolean>()
@@ -24,7 +26,9 @@ it('holds documents and ordinary activations behind queued startup and profile s
         finished.resolve()
       }
     },
-    onFailure: (error) => failures.push(error)
+    onFailure: (error) => {
+      failures.push(error)
+    }
   })
   activate(['--orca-profile=B', '/B.md'])
   activate(['/ordinary.md'])
@@ -57,7 +61,9 @@ it('never delivers rejected launch payloads to the outgoing profile and permits 
       delivered.push(argv)
       finished.resolve()
     },
-    onFailure: (error) => errors.push(String(error))
+    onFailure: (error) => {
+      errors.push(String(error))
+    }
   })
 
   activate(['--orca-profile=unknown', '/private.md'])
@@ -67,4 +73,56 @@ it('never delivers rejected launch payloads to the outgoing profile and permits 
 
   expect(delivered).toEqual([['/normal.md']])
   expect(errors).toEqual(['Error: unknown target', 'Error: persistence refused'])
+})
+
+it('drops a canceled launch without a refusal dialog and lets the next activation through', async () => {
+  const finished = Promise.withResolvers<void>()
+  const delivered: (readonly string[])[] = []
+  const errors: unknown[] = []
+  const activate = createProfileLaunchActivation({
+    whenReady: async () => true,
+    switchProfile: async () => {
+      throw new Error('orca_profile_switch_canceled')
+    },
+    activate: (argv) => {
+      delivered.push(argv)
+      finished.resolve()
+    },
+    onFailure: (error) => {
+      errors.push(error)
+    }
+  })
+
+  activate(['--orca-profile=B', '/private.md'])
+  activate(['/ordinary.md'])
+  await finished.promise
+
+  expect(delivered).toEqual([['/ordinary.md']])
+  expect(errors).toEqual([])
+})
+
+it('keeps invalid launches and later activations behind the open refusal dialog', async () => {
+  const shown = Promise.withResolvers<void>()
+  const closed = Promise.withResolvers<void>()
+  const finished = Promise.withResolvers<void>()
+  const delivered: (readonly string[])[] = []
+  const activate = createProfileLaunchActivation({
+    whenReady: async () => true,
+    switchProfile: async () => {},
+    activate: (argv) => {
+      delivered.push(argv)
+      finished.resolve()
+    },
+    onFailure: async () => {
+      shown.resolve()
+      await closed.promise
+    }
+  })
+  activate(['--orca-profile=../invalid', '/private.md'])
+  await shown.promise
+  activate(['/ordinary.md'])
+  expect(delivered).toEqual([])
+  closed.resolve()
+  await finished.promise
+  expect(delivered).toEqual([['/ordinary.md']])
 })

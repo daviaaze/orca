@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import {
   createLocalOrcaProfile,
@@ -22,12 +22,16 @@ import {
   setManagedPolicyStateForTests
 } from '../../orca-profiles/managed-policy/managed-policy-state'
 
+const launchPrompt = vi.hoisted(() => vi.fn(async () => false))
+vi.mock('./profile-launch-dialogs', () => ({ promptForMissingProfile: launchPrompt }))
 let directory = ''
 let destination = ''
 const originalArgv = process.argv
 
 beforeEach(() => {
   setManagedPolicyStateForTests({ status: 'none' })
+  launchPrompt.mockReset()
+  launchPrompt.mockResolvedValue(false)
   directory = mkdtempSync(join(tmpdir(), 'orca-profile-launch-'))
   installFakeAppEnvironment({ getPath: () => directory })
   ensureActiveOrcaProfile(directory)
@@ -106,7 +110,7 @@ it('recovers the requested profile before committing it and refuses an unrecover
   expect(existsSync(profileProjectMoveIntentPath(directory, id))).toBe(true)
 })
 
-it.each(['missing', 'local', 'cloud-linked-without-identity'])(
+it.each(['local', 'cloud-linked-without-identity'])(
   'refuses an ineligible managed cold request without changing the index: %s',
   async (kind) => {
     const current = loadOrCreateProfileIndex(directory)
@@ -122,7 +126,7 @@ it.each(['missing', 'local', 'cloud-linked-without-identity'])(
     })
     const indexPath = getOrcaProfileIndexPath(directory)
     const before = readFileSync(indexPath, 'utf8')
-    process.argv.push(`--orca-profile=${kind === 'missing' ? 'missing-profile' : destination}`)
+    process.argv.push(`--orca-profile=${destination}`)
 
     await expect(applyProfileLaunchOverride(directory)).rejects.toThrow(
       'local_profile_disabled_by_managed_policy'
@@ -145,4 +149,16 @@ it('keeps local cold selection usable under a telemetry-only managed policy', as
   await applyProfileLaunchOverride(directory, ['orca', `--orca-profile=${destination}`])
 
   expect(getOrcaProfileListState(directory).activeProfileId).toBe(destination)
+})
+
+it('opens the default rather than the last active profile only after an explicit fallback choice', async () => {
+  await applyProfileLaunchOverride(directory, ['orca', `--orca-profile=${destination}`])
+  const before = readFileSync(getOrcaProfileIndexPath(directory), 'utf8')
+  const decision = Promise.withResolvers<boolean>()
+  launchPrompt.mockImplementationOnce(() => decision.promise)
+  const selection = applyProfileLaunchOverride(directory, ['orca', '--orca-profile=deleted'])
+  expect(readFileSync(getOrcaProfileIndexPath(directory), 'utf8')).toBe(before)
+  decision.resolve(true)
+  await selection
+  expect(getOrcaProfileListState(directory).activeProfileId).toBe('local-default')
 })

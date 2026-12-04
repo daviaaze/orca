@@ -3641,6 +3641,20 @@
       "tfc425a57": "Multipass VM Recipes"
     }
   },
+  "profileLauncher": {
+    "browserReason": "The built-in browser has tabs with unsaved or active work. Finish or close those tabs in Orca, then try again.",
+    "busyReason": "Orca is already changing profiles or preparing to restart. Wait for it to finish, then try again.",
+    "changedReason": "The selected profile changed while Orca was preparing the switch. Choose the profile again in Orca.",
+    "invalidReason": "This launcher has an invalid profile ID. Choose a profile in Orca to recreate its launcher.",
+    "missingReason": "The requested profile does not exist in this Orca store. Choose an existing profile in Orca.",
+    "policyReason": "Your organization requires a signed-in profile. Open Orca and choose an eligible profile.",
+    "quittingReason": "Orca is closing. Wait for it to close, then open this launcher again.",
+    "restartReason": "Orca could not restore the profile safely. Restart Orca before switching profiles.",
+    "saveReason": "Orca could not save the current profile in time. Keep Orca open and try again after saving finishes.",
+    "startupReason": "Orca could not finish starting. Close Orca and try opening this launcher again.",
+    "transferReason": "A project move could not be completed. Open Orca, finish or retry the project move, then try switching again.",
+    "unknownReason": "Orca could not complete the requested profile switch. Check the current profile in Orca and try again."
+  },
   "profileUx": {
     "activeDelete": "Switch to another profile before deleting this one.",
     "activeTransfer": "Switch away from the destination profile before moving this project.",

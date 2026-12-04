@@ -25,6 +25,7 @@ import { initializeMainProcessReady } from './startup/main-process-ready'
 import { installMainProcessQuitHandlers } from './startup/quit/main-process-quit'
 import { shouldActivateDesktopForSecondInstance } from './startup/profile-startup/single-instance-lock'
 import { createProfileLaunchActivation } from './startup/profile-startup/profile-launch-activation'
+import * as launch from './startup/profile-startup/profile-launch-cancellation'
 import { swapActiveProfile } from './startup/profile-startup/swap-active-profile'
 import type { DeepLink } from './startup/deep-link-state'
 import { resolveOsOpenedDocuments } from './startup/open-routing/os-opened-documents'
@@ -98,8 +99,7 @@ const requestSecondInstanceActivation = createProfileLaunchActivation({
       state.osDocumentOpenListenerReady = false
     }
   },
-  activate: requestDesktopActivation,
-  onFailure: (error) => console.error('[profile-launch] Refused desktop launch:', error)
+  activate: requestDesktopActivation
 })
 
 function publishDeepLink(link: DeepLink): void {
@@ -247,6 +247,9 @@ if (preflightReady) {
       profileLaunchReady.resolve(true)
     } catch (error) {
       profileLaunchReady.resolve(false)
+      if (error instanceof launch.ProfileLaunchCancelledError) {
+        return launch.exitCancelledLaunch()
+      }
       const detail = error instanceof Error ? error.message : String(error)
       const message =
         formatProfileStateStartupFailure(error) ?? `Orca could not finish starting: ${detail}`
