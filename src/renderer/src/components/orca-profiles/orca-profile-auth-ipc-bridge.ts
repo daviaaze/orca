@@ -2,9 +2,9 @@ import { useAppStore } from '../../store'
 import { toast } from 'sonner'
 import { translate } from '../../i18n/i18n'
 import type { OrcaProfileSwitchProgress } from '../../../../shared/orca-profiles/profile-action-result'
+import { PROFILE_ARRIVAL_KEY } from './profile-switch-arrival'
 
 const PROFILE_SWITCH_WARNING_KEY = 'orca-profile-switch-warning'
-const PROFILE_ARRIVAL_KEY = 'orca-profile-arrival'
 
 export function registerOrcaProfileAuthIpcBridge(unsubs: (() => void)[]): void {
   const api = window.api.orcaProfiles

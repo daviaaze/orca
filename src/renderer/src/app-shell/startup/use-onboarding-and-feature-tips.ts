@@ -17,6 +17,7 @@ import { useAppStore } from '../../store/index'
 import { isWebClientLocation } from '../platform/web-client-location'
 import { useBotsEnabled, useHasBot } from '../../lib/bot-catalog'
 import type { OnboardingState } from '../../../../shared/onboarding/onboarding-state-types'
+import { initialProfileSwitchArrival } from '../../components/orca-profiles/profile-switch-arrival'
 
 export type OnboardingGate = ReturnType<typeof useOnboardingAndFeatureTips>
 
@@ -122,6 +123,10 @@ export function useOnboardingAndFeatureTips() {
   }, [actions, persistedUIReady])
 
   useEffect(() => {
+    // A committed profile arrival is not another app open; onboarding and manual education stay live.
+    if (initialProfileSwitchArrival !== null) {
+      return
+    }
     const featureTipsDecision = getFeatureTipsAppOpenDecision({
       activeModal,
       cliInstalled: featureTipCliInstalled,

@@ -7,8 +7,7 @@ import { ProfileBrowserPaused } from './ProfileBrowserPaused'
 import { ProfileCreateDialogHost } from './ProfileCreateDialogHost'
 import { holdProfileInput } from '../../../../shared/orca-profiles/profile-input-hold'
 import { ProfileSwitchDialog } from './ProfileSwitchDialog'
-
-const PROFILE_ARRIVAL_KEY = 'orca-profile-arrival'
+import { initialProfileSwitchArrival, PROFILE_ARRIVAL_KEY } from './profile-switch-arrival'
 
 export function ProfileSwitchSurface(): React.JSX.Element {
   const t = useTranslate()
@@ -19,14 +18,11 @@ export function ProfileSwitchSurface(): React.JSX.Element {
     (s) => s.orcaProfiles.find((p) => p.id === s.activeOrcaProfileId)?.name
   )
   const multiple = useAppStore((s) => s.orcaProfiles.length > 1)
-  const [arrival, setArrival] = useState<string | null>(null)
+  const [arrival, setArrival] = useState(initialProfileSwitchArrival)
   const [slow, setSlow] = useState(false)
   useEffect(() => {
     document.title = multiple && activeName ? `Orca (${activeName})` : 'Orca'
   }, [multiple, activeName])
-  useEffect(() => {
-    setArrival(window.sessionStorage.getItem(PROFILE_ARRIVAL_KEY))
-  }, [])
   useEffect(() => {
     if (!arrival || !restorationReady) {
       return
