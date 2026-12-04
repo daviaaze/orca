@@ -1,5 +1,14 @@
 import { createHash } from 'node:crypto'
-import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  lstatSync,
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -77,3 +86,94 @@ it('disambiguates both stores, restores names after removal and never renames us
   expect(readFileSync(join(dir, first), 'utf8')).toContain('Name=Orca Work\n')
   expect(readFileSync(userPath, 'utf8')).toBe(userEntry)
 })
+
+it.each(['different', 'same'])(
+  'reserves literal names before qualified names and ordinal fallbacks with %s store labels',
+  async (labels) => {
+    root = mkdtempSync(join(tmpdir(), 'orca-launcher-global-names-'))
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
+    vi.stubEnv('XDG_DATA_HOME', root)
+    const personal = join(root, 'personal')
+    const work = labels === 'same' ? join(root, 'another', 'personal') : join(root, 'work')
+    const hash = createHash('sha1').update(personal).digest('hex').slice(0, 8)
+    const label = labels === 'same' ? `personal · ${hash}` : 'personal'
+    const literalName = `Work (${label})`
+    const fallbackLiteralName = `${literalName} (2)`
+    const dir = join(root, 'applications')
+    for (const entry of [
+      {
+        store: personal,
+        profiles: [
+          { id: 'local-default', name: 'Work' },
+          { id: 'literal-qualified', name: literalName },
+          { id: 'literal-fallback', name: fallbackLiteralName },
+          { id: 'ordinary', name: 'Focus' }
+        ]
+      },
+      {
+        store: work,
+        profiles: [
+          { id: 'local-default', name: 'Work' },
+          { id: 'other', name: 'Other' }
+        ]
+      }
+    ]) {
+      mkdirSync(entry.store, { recursive: true })
+      writeFileSync(
+        join(entry.store, 'orca-profile-index.json'),
+        JSON.stringify({
+          schemaVersion: 1,
+          activeProfileId: 'local-default',
+          profiles: entry.profiles.map((profile) => ({
+            ...profile,
+            kind: 'local',
+            avatar: { kind: 'initials', initials: 'W', color: 'neutral' },
+            createdAt: 0,
+            updatedAt: 0,
+            lastOpenedAt: 0
+          }))
+        })
+      )
+    }
+    const snapshot = () =>
+      Object.fromEntries(
+        readdirSync(dir)
+          .filter((name) => name.endsWith('.desktop'))
+          .sort()
+          .map((name) => [name, readFileSync(join(dir, name), 'utf8')])
+      )
+    await syncProfileDesktopEntries(personal)
+    const before = snapshot()
+    const userContents = `[Desktop Entry]\nName=Orca ${literalName}\nExec=/custom/orca\n`
+    const userFile = join(dir, 'user-owned.desktop')
+    const target = join(root, 'user-target.desktop')
+    const symlink = join(dir, `orca-profile-${hash}-ignored.desktop`)
+    writeFileSync(userFile, userContents)
+    writeFileSync(target, userContents)
+    symlinkSync(target, symlink)
+
+    await syncProfileDesktopEntries(work)
+
+    const after = snapshot()
+    const names = Object.values(after)
+      .filter((contents) => contents.includes('\nX-Orca-Managed=true\n'))
+      .map((contents) => contents.split('\n').find((line) => line.startsWith('Name=')))
+    expect(names).toHaveLength(6)
+    expect(new Set(names).size).toBe(names.length)
+    expect(names).toContain(`Name=Orca ${literalName}`)
+    expect(names).toContain(`Name=Orca ${fallbackLiteralName}`)
+    expect(names).toContain('Name=Orca Focus')
+    expect(names).toContain('Name=Orca Other')
+    for (const [file, contents] of Object.entries(before)) {
+      expect(after[file].replace(/^Name=.*$/m, '')).toBe(contents.replace(/^Name=.*$/m, ''))
+    }
+    expect(readFileSync(userFile, 'utf8')).toBe(userContents)
+    expect(readFileSync(target, 'utf8')).toBe(userContents)
+    expect(lstatSync(symlink).isSymbolicLink()).toBe(true)
+
+    await syncProfileDesktopEntries(personal)
+    await syncProfileDesktopEntries(work)
+    expect(snapshot()).toEqual(after)
+    expect(lstatSync(symlink).isSymbolicLink()).toBe(true)
+  }
+)

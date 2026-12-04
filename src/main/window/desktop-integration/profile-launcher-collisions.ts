@@ -13,6 +13,8 @@ type ProfileLauncher = {
   store: string
   profileId: string
   profileName: string
+  displayName: string
+  hasStoreLabel: boolean
 }
 
 function decodeEntryString(value: string): string {
@@ -34,6 +36,7 @@ function decodeEntryString(value: string): string {
 
 /** Caller holds the launcher-directory lock, including writes/pruning for the current store. */
 export async function reconcileProfileLauncherNames(dir: string): Promise<void> {
+  const launchers: ProfileLauncher[] = []
   const groups = new Map<string, ProfileLauncher[]>()
   for (const fileName of await readdir(dir)) {
     if (!/^orca-profile-[0-9a-f]{8}-.+\.desktop$/.test(fileName)) {
@@ -66,36 +69,74 @@ export async function reconcileProfileLauncherNames(dir: string): Promise<void> 
       lines.find((line) => line.startsWith('Name=Orca '))?.slice(10)
     if (profileName !== undefined) {
       const group = groups.get(profileName) ?? []
-      group.push({ path, contents, store, profileId, profileName })
+      const launcher = {
+        path,
+        contents,
+        store,
+        profileId,
+        profileName,
+        displayName: `Orca ${profileName}`,
+        hasStoreLabel: false
+      }
+      group.push(launcher)
       groups.set(profileName, group)
+      launchers.push(launcher)
     }
   }
-  for (const launchers of groups.values()) {
-    const stores = new Set(launchers.map((entry) => entry.store))
+  for (const group of groups.values()) {
+    const stores = new Set(group.map((entry) => entry.store))
+    const hasStoreLabel = stores.size > 1
     const labelCounts = new Map<string, number>()
     for (const store of stores) {
       const label = basename(store)
       labelCounts.set(label, (labelCounts.get(label) ?? 0) + 1)
     }
-    for (const launcher of launchers) {
-      let suffix = ''
-      if (stores.size > 1) {
+    for (const launcher of group) {
+      launcher.hasStoreLabel = hasStoreLabel
+      if (hasStoreLabel) {
         const label = basename(launcher.store)
         const hash = storeEntryPrefix(launcher.store).slice('orca-profile-'.length, -1)
-        suffix = ` (${desktopEntryString(label)}${labelCounts.get(label)! > 1 ? ` · ${hash}` : ''})`
+        launcher.displayName += ` (${desktopEntryString(label)}${labelCounts.get(label)! > 1 ? ` · ${hash}` : ''})`
       }
-      let contents = launcher.contents.replace(
-        /^Name=.*$/m,
-        () => `Name=Orca ${launcher.profileName}${suffix}`
-      )
-      if (!contents.includes('\nX-Orca-Profile-Name=')) {
-        contents += `${contents.endsWith('\n') ? '' : '\n'}X-Orca-Profile-Name=${launcher.profileName}\n`
-      }
-      await writeManagedDesktopEntry(
-        launcher.path,
-        contents,
-        desktopEntryOwnership(launcher.store, launcher.profileId)
-      )
     }
+  }
+
+  // Literal names win; generated suffixes must not consume another launcher's proposed name.
+  const reserved = new Set<string>()
+  for (const launcher of launchers) {
+    reserved.add(launcher.displayName)
+  }
+  launchers.sort((a, b) => {
+    if (a.hasStoreLabel !== b.hasStoreLabel) {
+      return a.hasStoreLabel ? 1 : -1
+    }
+    if (a.path === b.path) {
+      return 0
+    }
+    return a.path < b.path ? -1 : 1
+  })
+  const assigned = new Set<string>()
+  for (const launcher of launchers) {
+    const proposed = launcher.displayName
+    let ordinal = 2
+    while (
+      assigned.has(launcher.displayName) ||
+      (launcher.displayName !== proposed && reserved.has(launcher.displayName))
+    ) {
+      launcher.displayName = `${proposed} (${ordinal++})`
+    }
+    assigned.add(launcher.displayName)
+  }
+
+  for (const launcher of launchers) {
+    let contents = launcher.contents.replace(/^Name=.*$/m, () => `Name=${launcher.displayName}`)
+    if (!contents.includes('\nX-Orca-Profile-Name=')) {
+      contents += `${contents.endsWith('\n') ? '' : '\n'}X-Orca-Profile-Name=${launcher.profileName}\n`
+    }
+    await writeManagedDesktopEntry(
+      launcher.path,
+      contents,
+      desktopEntryOwnership(launcher.store, launcher.profileId)
+    )
   }
 }
