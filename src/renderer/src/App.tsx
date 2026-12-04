@@ -48,6 +48,7 @@ import { AddToChatPointMenuHost } from './components/native-chat/selection-quote
 import { installActiveWorktreeRemovalSuccessor } from './lib/workspace/activation/active-worktree-removal-successor'
 import { isManagedAuthBlocked } from '../../shared/orca-profiles/orca-managed-auth-gate'
 import { ManagedSignInGate } from './components/orca-profiles/ManagedSignInGate'
+import { ProfileSwitchSurface } from './components/orca-profiles/ProfileSwitchSurface'
 import { useAppStore } from './store'
 
 // Only the macOS desktop app has a Dock badge.
@@ -119,6 +120,7 @@ function App(): React.JSX.Element {
       style={layoutStyle}
     >
       <TooltipProvider>
+        <ProfileSwitchSurface />
         {managedAuthBlocked ? (
           <ManagedSignInGate />
         ) : (

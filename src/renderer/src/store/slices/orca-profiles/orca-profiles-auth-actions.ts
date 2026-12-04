@@ -9,6 +9,7 @@ import type {
   SignOutCurrentOrcaProfileResult
 } from '../../../../../shared/orca-profiles/orca-profiles'
 import type { AppState } from '../../types'
+import { profileFailureText } from '@/components/orca-profiles/profile-failure-text'
 
 export type OrcaProfilesAuthActions = {
   createCloudLinkedOrcaProfile: (args: {
@@ -59,7 +60,9 @@ export const createOrcaProfilesAuthActions: StateCreator<
               'auto.store.slices.orca.profiles.f0c9e11a6d',
               'Failed to create cloud profile'
             ),
-            { description: result.error }
+            {
+              description: profileFailureText({ status: 'refused', code: result.error }, translate)
+            }
           )
         }
         return result
@@ -68,7 +71,10 @@ export const createOrcaProfilesAuthActions: StateCreator<
         toast.error(
           translate('auto.store.slices.orca.profiles.f0c9e11a6d', 'Failed to create cloud profile'),
           {
-            description: err instanceof Error ? err.message : String(err)
+            description: profileFailureText(
+              { status: 'refused', code: 'unknown_profile_error' },
+              translate
+            )
           }
         )
         return null
@@ -121,7 +127,9 @@ export const createOrcaProfilesAuthActions: StateCreator<
         ) {
           toast.error(
             translate('auto.store.slices.orca.profiles.33290e88ed', 'Failed to connect profile'),
-            { description: result.error }
+            {
+              description: profileFailureText({ status: 'refused', code: result.error }, translate)
+            }
           )
         }
         return result
@@ -134,7 +142,10 @@ export const createOrcaProfilesAuthActions: StateCreator<
           toast.error(
             translate('auto.store.slices.orca.profiles.33290e88ed', 'Failed to connect profile'),
             {
-              description: err instanceof Error ? err.message : String(err)
+              description: profileFailureText(
+                { status: 'refused', code: 'unknown_profile_error' },
+                translate
+              )
             }
           )
         }
@@ -164,7 +175,9 @@ export const createOrcaProfilesAuthActions: StateCreator<
               'auto.store.slices.orca.profiles.2f6c78a039',
               'Failed to refresh profile auth'
             ),
-            { description: result.error }
+            {
+              description: profileFailureText({ status: 'refused', code: result.error }, translate)
+            }
           )
         }
         return result
@@ -173,7 +186,10 @@ export const createOrcaProfilesAuthActions: StateCreator<
         toast.error(
           translate('auto.store.slices.orca.profiles.2f6c78a039', 'Failed to refresh profile auth'),
           {
-            description: err instanceof Error ? err.message : String(err)
+            description: profileFailureText(
+              { status: 'refused', code: 'unknown_profile_error' },
+              translate
+            )
           }
         )
         return null
@@ -199,7 +215,10 @@ export const createOrcaProfilesAuthActions: StateCreator<
       } catch (err) {
         console.error('Failed to sign out of Orca profile:', err)
         toast.error(translate('auto.store.slices.orca.profiles.83600521e7', 'Failed to sign out'), {
-          description: err instanceof Error ? err.message : String(err)
+          description: profileFailureText(
+            { status: 'refused', code: 'unknown_profile_error' },
+            translate
+          )
         })
         return null
       }
@@ -227,7 +246,9 @@ export const createOrcaProfilesAuthActions: StateCreator<
               'auto.store.slices.orca.profiles.76deec8f58',
               'Failed to switch organization'
             ),
-            { description: result.error }
+            {
+              description: profileFailureText({ status: 'refused', code: result.error }, translate)
+            }
           )
         }
         return result
@@ -236,7 +257,10 @@ export const createOrcaProfilesAuthActions: StateCreator<
         toast.error(
           translate('auto.store.slices.orca.profiles.76deec8f58', 'Failed to switch organization'),
           {
-            description: err instanceof Error ? err.message : String(err)
+            description: profileFailureText(
+              { status: 'refused', code: 'unknown_profile_error' },
+              translate
+            )
           }
         )
         return null

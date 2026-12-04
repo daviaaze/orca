@@ -1,28 +1,15 @@
 import {
   getOrcaProfileListState,
   readPublishedProfileIndex,
-  setActiveOrcaProfile,
-  type ActiveOrcaProfileState
+  setActiveOrcaProfile
 } from '../../orca-profiles/profile-index-store'
-import {
-  getOrcaProfileDataFile,
-  getOrcaProfileIndexPath,
-  getOrcaProfileStateDatabaseFile,
-  getProfileUserDataPath
-} from '../../orca-profiles/profile-storage-paths'
-import { markOrcaProfileOpenedThisRun } from '../../orca-profiles/profiles-opened-this-run'
-import { createActiveProfileStateStore } from './profile-startup-state'
-import {
-  flushActiveProfileBeforeFileMutation,
-  flushActiveProfileBeforeRelaunch,
-  withinProfilePersistenceDeadline
-} from '../../orca-profiles/storage/profile-persistence-deadline'
+import { getOrcaProfileIndexPath } from '../../orca-profiles/profile-storage-paths'
+import { withinProfilePersistenceDeadline } from '../../orca-profiles/storage/profile-persistence-deadline'
 import type { ProfileStateMaintenance } from '../../persistence/loading-store/profile-writing/profile-state-authority'
 import { runExclusiveProfileStoreOperation } from './profile-store-exclusion'
 import { captureProfileStore, swapStore } from '../../persistence/loading-store/store-swap'
 import { mainProcessState as state } from '../main-process-state'
 import { reportProfileStateWriteFailure } from './profile-state-write-failure'
-import { reportProfileStateSaveDelay } from './profile-state-save-delay'
 import { drainProfileWindows } from './profile-window-drain'
 import {
   navigateCommittedProfileWindows,
@@ -33,90 +20,46 @@ import { applyElectronProxySettings } from '../../network/proxy-settings'
 import { pauseMainProcessConnectorForProfileSwitch } from '../cloud-startup/main-process-connector-startup'
 import { pauseProfileOperations } from '../../persistence/loading-store/profile-operation-admission'
 import {
-  browserProfileOperationsAllowed,
   hasBrowserProfileOwner,
   pauseBrowserProfileOperations,
   type BrowserProfileOperationBarrier
 } from '../../browser/sessions/browser-profile-admission'
 import type { BrowserProfileCutover } from '../../browser/sessions/browser-profile-cutover'
-import {
-  getProfileStoreRetirement,
-  recoverPendingProfileProjectMoves,
-  trackRetiringProfileStore
-} from '../../orca-profiles/project-transfer/profile-project-move-intent'
-import { assertManagedProfileSelection } from '../../orca-profiles/managed-policy/managed-policy-state'
-import { isBackgroundLaunch } from '../../window/activation/foreground-activation-policy'
+import { ProfileSwitchBudget } from './profile-switch-budget'
+import { retireOutgoingProfileStore } from './profile-retirement'
+import { prepareProfileSwitch } from './prepare-profile-switch'
+import { requireProfileBrowserRestart } from './profile-switch-health'
 
 /** Must not set quitting/shutdown state; this process stays alive. */
-export type SwapActiveProfileOptions = { onBeforeSwap?: () => void | Promise<void> }
+export type SwapActiveProfileOptions = {
+  onBeforeSwap?: () => void | Promise<void>
+  signal?: AbortSignal
+}
 
 /** Outgoing daemon PTYs stay detached; browser ownership is prepared under its own admission fence. */
 export function swapActiveProfile(
   newProfileId: string,
   options: SwapActiveProfileOptions = {}
 ): Promise<void> {
-  return runExclusiveProfileStoreOperation(() => doSwap(newProfileId, options))
+  return runExclusiveProfileStoreOperation(async () => {
+    const target = getOrcaProfileListState().profiles.find((profile) => profile.id === newProfileId)
+    const budget = new ProfileSwitchBudget(newProfileId, target?.name ?? '', options.signal)
+    try {
+      await doSwap(newProfileId, options, budget)
+    } finally {
+      budget.finish()
+    }
+  })
 }
 
-async function doSwap(newProfileId: string, options: SwapActiveProfileOptions): Promise<void> {
-  const currentStore = state.store && captureProfileStore(state.store)
-  const outgoing = state.activeOrcaProfile
-  if (!currentStore || !outgoing) {
-    throw new Error('[profile-swap] store not initialized')
-  }
-  if (state.isQuitting) {
-    throw new Error('orca_profile_switch_quitting')
-  }
-  if (!browserProfileOperationsAllowed()) {
-    throw new Error('orca_browser_profile_switch_pending')
-  }
-  const { profiles, activeProfileId } = getOrcaProfileListState()
-  if (activeProfileId === newProfileId) {
-    return
-  }
-  const target = profiles.find((profile) => profile.id === newProfileId)
-  assertManagedProfileSelection(target)
-  if (!target) {
-    throw new Error(`[profile-swap] unknown target profile: ${newProfileId}`)
-  }
-  const userDataPath = getProfileUserDataPath()
-  recoverPendingProfileProjectMoves(userDataPath, newProfileId, {
-    liveProfileIds: new Set([outgoing.profile.id])
-  })
-  const retirement = getProfileStoreRetirement(newProfileId)
-  if (retirement) {
-    await withinProfilePersistenceDeadline(() => retirement)
-  }
-  await flushActiveProfileBeforeRelaunch(currentStore)
-  await withinProfilePersistenceDeadline(async () => {
-    await options.onBeforeSwap?.()
-  })
-  // A failed speculative open can retain handles too, so protect both profiles before opening it.
-  markOrcaProfileOpenedThisRun(activeProfileId)
-  markOrcaProfileOpenedThisRun(newProfileId)
-  const destination = await withinProfilePersistenceDeadline((signal) =>
-    createActiveProfileStateStore({
-      userDataPath,
-      dataFile: getOrcaProfileDataFile(newProfileId, userDataPath),
-      databaseFile: getOrcaProfileStateDatabaseFile(newProfileId, userDataPath),
-      profileId: newProfileId,
-      deferProfileBindings: true,
-      runtime: 'desktop',
-      initializeHomeWorkspace: !state.isServeMode,
-      onboardingAgentSurfaceLaunch: isBackgroundLaunch() ? 'background' : 'interactive',
-      storageAuthority: state.isServeMode ? 'runtime' : 'desktop',
-      onPersistenceFailure: reportProfileStateWriteFailure,
-      onPersistenceSaveDelayChanged: reportProfileStateSaveDelay,
-      signal
-    })
-  )
-  const incoming: ActiveOrcaProfileState = {
-    index: { ...outgoing.index, activeProfileId: newProfileId, profiles },
-    profile: target,
-    dataFile: getOrcaProfileDataFile(newProfileId, userDataPath),
-    stateDatabaseFile: getOrcaProfileStateDatabaseFile(newProfileId, userDataPath),
-    profileDirectory: destination.store.getProfileStorageDirectory()
-  }
+async function doSwap(
+  newProfileId: string,
+  options: SwapActiveProfileOptions,
+  budget: ProfileSwitchBudget
+): Promise<void> {
+  const prepared = await prepareProfileSwitch(newProfileId, options, budget)
+  if (!prepared) return
+  const { currentStore, outgoing, destination, incoming, userDataPath } = prepared
   let committed = false
   let warning = false
   let maintenance: ProfileStateMaintenance | undefined
@@ -135,13 +78,14 @@ async function doSwap(newProfileId: string, options: SwapActiveProfileOptions): 
     console.warn('[profile-swap] Profile committed; some services need a restart:', error)
   }
   try {
-    const applyNativeState = await withinProfilePersistenceDeadline(() =>
+    const applyNativeState = await budget.run(() =>
       prepareProfileNativeState(incoming, destination.store.getSettings(), userDataPath)
     )
-    releaseWindows = await drainProfileWindows()
-    resumeConnector = await pauseMainProcessConnectorForProfileSwitch()
+    releaseWindows = await drainProfileWindows(budget)
+    resumeConnector = await budget.run(() => pauseMainProcessConnectorForProfileSwitch())
     const operations = pauseProfileOperations()
     resumeProfileOperations = operations.resume
+    budget.phase('browser')
     if (hasBrowserProfileOwner()) {
       browserReady = false
       browserOperations = pauseBrowserProfileOperations()
@@ -155,7 +99,7 @@ async function doSwap(newProfileId: string, options: SwapActiveProfileOptions): 
         operations.drained
       )
       const browser = browserCutover
-      await withinProfilePersistenceDeadline(() =>
+      await budget.run(() =>
         browser.prepare(
           { orcaProfileId: newProfileId, profileDirectory: incoming.profileDirectory },
           destination.store.getSettings(),
@@ -163,9 +107,17 @@ async function doSwap(newProfileId: string, options: SwapActiveProfileOptions): 
         )
       )
     }
-    await withinProfilePersistenceDeadline(() => operations.drained)
-    await flushActiveProfileBeforeRelaunch(currentStore)
-    maintenance = await flushActiveProfileBeforeFileMutation(currentStore)
+    await budget.run(() => operations.drained)
+    await budget.run((signal) => currentStore.flushPendingOrThrowAsync({ signal }))
+    maintenance = await budget.run((signal) =>
+      currentStore.beginProfileMaintenance({ signal }).then(async (handle) => {
+        if (signal.aborted) {
+          await handle.resume()
+          throw new Error('orca_profile_persistence_timeout')
+        }
+        return handle
+      })
+    )
     storeReady = false
     // Autonomous mutators may still finish after maintenance's final capture.
     if (currentStore.hasUnpersistedChanges()) {
@@ -174,9 +126,11 @@ async function doSwap(newProfileId: string, options: SwapActiveProfileOptions): 
     if (state.isQuitting) {
       throw new Error('orca_profile_switch_quitting')
     }
+    budget.checkpoint()
     // No await separates the irreversible disk owner and all in-process ownership.
     const active = setActiveOrcaProfile(newProfileId, userDataPath)
     committed = true
+    budget.commit()
     storeReady = false
     incoming.index.activeProfileId = active.activeProfileId
     incoming.index.profiles = active.profiles
@@ -199,7 +153,7 @@ async function doSwap(newProfileId: string, options: SwapActiveProfileOptions): 
       if (maintenance) {
         const paused = maintenance
         try {
-          await withinProfilePersistenceDeadline(() => paused.resume())
+          await budget.run(() => paused.resume(), true)
           storeReady = true
         } catch (error) {
           rollbackFailure = new Error('orca_profile_rollback_failed', { cause: error })
@@ -209,22 +163,23 @@ async function doSwap(newProfileId: string, options: SwapActiveProfileOptions): 
       if (browserCutover) {
         try {
           const browser = browserCutover
-          await withinProfilePersistenceDeadline(() => browser.restore())
+          await budget.run(() => browser.restore(), true)
           browserReady = true
         } catch (error) {
           rollbackFailure = new Error('orca_browser_profile_rollback_failed_restart_required', {
             cause: error
           })
           console.error('[profile-swap] Browser remains fenced pending restart:', rollbackFailure)
+          requireProfileBrowserRestart()
         }
       } else {
         browserReady = true
       }
-      await withinProfilePersistenceDeadline(() =>
-        destination.store.abortProfileWritesAsync()
-      ).catch((error: unknown) =>
-        console.error('[profile-swap] Speculative writer abort failed:', error)
-      )
+      await budget
+        .run(() => destination.store.abortProfileWritesAsync(), true)
+        .catch((error: unknown) =>
+          console.error('[profile-swap] Speculative writer abort failed:', error)
+        )
     }
     const expectedStore = committed ? destination.store : currentStore
     const expectedProfileId = committed ? newProfileId : outgoing.profile.id
@@ -286,15 +241,7 @@ async function doSwap(newProfileId: string, options: SwapActiveProfileOptions): 
       if (canResumeProfile) {
         navigateCommittedProfileWindows(warning)
       }
-      void trackRetiringProfileStore(
-        outgoing.profile.id,
-        withinProfilePersistenceDeadline(() => currentStore.freezeWritesAsync()).catch(
-          async (error: unknown) => {
-            reportCompletionFailure(error)
-            await withinProfilePersistenceDeadline(() => currentStore.abortProfileWritesAsync())
-          }
-        )
-      ).catch(reportCompletionFailure)
+      retireOutgoingProfileStore(outgoing.profile.id, currentStore, reportCompletionFailure)
       if (!browserCutover) {
         void withinProfilePersistenceDeadline(() =>
           applyElectronProxySettings(destination.store.getSettings())

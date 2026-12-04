@@ -14,6 +14,8 @@ import type { OrcaProfileSummary } from '../../../../../shared/orca-profiles/orc
 import { ServerListRow, ServerRowChip } from '../host-rows/ServerListRow'
 import { ProfileDeleteDialog } from './ProfileDeleteDialog'
 import { ProfileNameDialog, type ProfileNameDialogTarget } from './ProfileNameDialog'
+import { ProfileScope } from '@/components/orca-profiles/ProfileScope'
+import { ProfileAvatar } from '@/components/orca-profiles/ProfileAvatar'
 
 function deleteBlockedText(reason: OrcaProfileDeleteBlockedReason, t: Translate): string {
   switch (reason) {
@@ -60,6 +62,7 @@ export function ProfilesSettingsPane(): React.JSX.Element {
 
   return (
     <div className="space-y-2">
+      <ProfileScope />
       <div className="flex min-h-6 items-center justify-between gap-2">
         <span className="text-xs font-medium text-muted-foreground">
           {t('orcaProfiles.manage.listCaption', 'Profiles in this Orca')}
@@ -95,14 +98,7 @@ export function ProfilesSettingsPane(): React.JSX.Element {
             <ServerListRow
               key={profile.id}
               name={profile.name}
-              icon={
-                <span
-                  aria-hidden
-                  className="flex size-5 items-center justify-center rounded-full bg-foreground/15 text-3xs font-semibold text-foreground"
-                >
-                  {profile.avatar.initials}
-                </span>
-              }
+              icon={<ProfileAvatar profile={profile} profiles={profiles} />}
               chips={
                 active ? (
                   <ServerRowChip>{t('orcaProfiles.manage.activeChip', 'Active')}</ServerRowChip>

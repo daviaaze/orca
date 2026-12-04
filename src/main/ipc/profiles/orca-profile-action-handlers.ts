@@ -149,6 +149,11 @@ export function registerOrcaProfileActionHandlers(
   options: RegisterOrcaProfileHandlersOptions = {},
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
+  ipc.handle('orcaProfiles:resolveBrowserBlocker', async (event, args: unknown) => {
+    // Guest ownership is needed only for an explicit recovery action, not persistence-only startup.
+    const { resolveProfileBrowserBlocker } = await import('./profile-browser-blockers')
+    return resolveProfileBrowserBlocker(event.sender, args)
+  })
   ipc.handle(
     'orcaProfiles:createLocal',
     (_event, args?: CreateLocalOrcaProfileArgs): CreateLocalOrcaProfileResult => {

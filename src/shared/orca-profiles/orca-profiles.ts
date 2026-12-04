@@ -3,6 +3,7 @@ import { ORCA_BROWSER_PARTITION } from '../browser/browser-session-partition'
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { OrcaCloudCapabilities } from './orca-cloud-capabilities'
 import type { OrcaManagedAuthGateState } from './orca-managed-policy'
+import type { OrcaProfileRefusal } from './profile-action-result'
 
 export const ORCA_PROFILE_INDEX_SCHEMA_VERSION = 1
 export const DEFAULT_LOCAL_ORCA_PROFILE_ID = 'local-default'
@@ -84,6 +85,7 @@ export type OrcaProfileListResult = OrcaProfileListState & {
   multiProfileUi: boolean
   /** Profiles this run has had open; state of theirs outlives a switch, so deleting one needs a restart. */
   openedThisRunProfileIds: string[]
+  browserPaused?: boolean
 }
 
 export type CreateLocalOrcaProfileArgs = { name?: string }
@@ -101,9 +103,9 @@ export type SwitchOrcaProfileArgs = {
   profileId: string
 }
 
-export type SwitchOrcaProfileResult = {
-  status: 'already-active' | 'relaunching' | 'switched'
-}
+export type SwitchOrcaProfileResult =
+  | { status: 'already-active' | 'relaunching' | 'switched' }
+  | OrcaProfileRefusal
 
 export type TransferOrcaProfileProjectMode = 'move' | 'copy'
 
@@ -151,6 +153,7 @@ export type TransferOrcaProfileProjectResult =
       sourceRepoId: string
       duplicateRepoId: string
     }
+  | OrcaProfileRefusal
 
 /** A sign-in in flight; `link` is set only while the browser has not answered yet. */
 export type OrcaCloudSignInProgress = { link: string | null }

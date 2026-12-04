@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import { translate } from '../../i18n/i18n'
 
 const PROFILE_SWITCH_WARNING_KEY = 'orca-profile-switch-warning'
+const PROFILE_ARRIVAL_KEY = 'orca-profile-arrival'
 
 export function registerOrcaProfileAuthIpcBridge(unsubs: (() => void)[]): void {
   const api = window.api.orcaProfiles
@@ -50,6 +51,23 @@ export function registerOrcaProfileSwitchIpcBridge(unsubs: (() => void)[]): void
     console.warn('[profile-swap] Could not read the profile completion notice:', error)
   }
   const api = window.api.orcaProfiles
+  if (typeof api?.onSwitchProgress === 'function') {
+    let received = false
+    unsubs.push(
+      api.onSwitchProgress((progress) => {
+        received = true
+        useAppStore.setState({ orcaProfileProgress: progress })
+        if (progress?.phase === 'opening')
+          window.sessionStorage.setItem(PROFILE_ARRIVAL_KEY, progress.name)
+      })
+    )
+    void api
+      .switchProgress()
+      .then((progress) => {
+        if (!received) useAppStore.setState({ orcaProfileProgress: progress })
+      })
+      .catch((error: unknown) => console.warn('[profiles] Could not read switch progress:', error))
+  }
   if (typeof api?.onProfileSwitched === 'function') {
     unsubs.push(
       api.onProfileSwitched((warning) => {

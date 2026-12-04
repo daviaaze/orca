@@ -15,6 +15,7 @@ import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { getTitlebarSidebarToggle } from '@/app-shell/chrome/titlebar-sidebar-toggle-ref'
 import { APP_RAIL_ICON_SIZE, APP_RAIL_ICON_STROKE_WIDTH, AppRailButton } from './AppRailButton'
+import { ProfileAvatar } from '@/components/orca-profiles/ProfileAvatar'
 
 const LazyAppRailAccountMenuContent = lazyWithRetry(
   () =>
@@ -68,6 +69,9 @@ export function AppRailAccountMenu({
 }): React.JSX.Element {
   const t = useTranslate()
   const signedIn = useAppStore((s) => s.orcaProfileAuthStatus?.state === 'connected')
+  const profiles = useAppStore((s) => s.orcaProfiles)
+  const activeProfileId = useAppStore((s) => s.activeOrcaProfileId)
+  const activeProfile = profiles.find((profile) => profile.id === activeProfileId)
   // A stable store reference, so the rail re-renders only when the auth status changes.
   const cloud = useAppStore((s) => s.orcaProfileAuthStatus?.cloud)
   const fallbackName = t('auto.components.settings.orcaAccount.account', 'Orca account')
@@ -90,7 +94,11 @@ export function AppRailAccountMenu({
   const [signingOut, setSigningOut] = useState(false)
 
   const settingsLabel = t('auto.components.sidebar.SidebarSettingsHelpMenu.a428c25998', 'Settings')
-  const label = account ? t('appRail.account', 'Account') : settingsLabel
+  const label = activeProfile
+    ? t('profileUx.identity', 'Profile: {{name}}', { name: activeProfile.name })
+    : account
+      ? t('appRail.account', 'Account')
+      : settingsLabel
 
   const confirmSignOut = async (): Promise<void> => {
     if (signingOut) {
@@ -105,7 +113,15 @@ export function AppRailAccountMenu({
   }
 
   // The avatar has no tile behind it: its fill strengthens on hover, and open/active add a ring.
-  const face = account ? (
+  const face = activeProfile ? (
+    <span
+      className="flex min-w-0 max-w-10 flex-col items-center gap-0.5"
+      title={activeProfile.name}
+    >
+      <ProfileAvatar profile={activeProfile} profiles={profiles} />
+      <span className="max-w-full truncate text-3xs">{activeProfile.name}</span>
+    </span>
+  ) : account ? (
     <span
       aria-hidden
       className={cn(
@@ -144,8 +160,8 @@ export function AppRailAccountMenu({
                 // Setup progress shows as the menu's Milestones row; screen readers also hear it on the button.
                 aria-describedby={milestones ? setupDescriptionId : undefined}
                 active={settingsActive}
-                tile={!account}
-                className={account ? 'group' : undefined}
+                tile={!account && !activeProfile}
+                className={activeProfile ? 'group h-11 w-10' : account ? 'group' : undefined}
                 tabStop={tabStop}
                 icon={face}
               />

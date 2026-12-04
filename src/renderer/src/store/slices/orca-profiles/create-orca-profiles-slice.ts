@@ -15,6 +15,10 @@ import {
   type OrcaProfilesAuthActions
 } from './orca-profiles-auth-actions'
 
+import type {
+  OrcaProfileRefusal,
+  OrcaProfileSwitchProgress
+} from '../../../../../shared/orca-profiles/profile-action-result'
 export type OrcaProfilesSlice = OrcaProfilesAuthActions & {
   orcaProfiles: OrcaProfileSummary[]
   activeOrcaProfileId: string | null
@@ -27,6 +31,11 @@ export type OrcaProfilesSlice = OrcaProfilesAuthActions & {
   orcaProfileCreating: boolean
   /** Profiles this run has had open; deleting one of them needs a restart first. */
   orcaProfilesOpenedThisRun: string[]
+  orcaProfileProgress: OrcaProfileSwitchProgress | null
+  orcaProfileFailure: OrcaProfileRefusal | null
+  orcaProfileFailureOperation: 'create' | 'rename' | 'delete' | 'switch' | 'transfer' | null
+  orcaProfileRetryTargetId: string | null
+  orcaProfileBrowserPaused: boolean
   fetchOrcaProfiles: () => Promise<void>
   fetchOrcaProfileAuthStatus: () => Promise<OrcaProfileAuthStatus | null>
   createLocalOrcaProfile: (name?: string) => Promise<OrcaProfileSummary | null>
@@ -52,6 +61,11 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
   orcaProfileSwitching: false,
   orcaProfileCreating: false,
   orcaProfilesOpenedThisRun: [],
+  orcaProfileProgress: null,
+  orcaProfileFailure: null,
+  orcaProfileFailureOperation: null,
+  orcaProfileRetryTargetId: null,
+  orcaProfileBrowserPaused: false,
 
   fetchOrcaProfiles: async () => {
     set({ orcaProfilesLoading: true })
@@ -65,6 +79,7 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
         orcaProfiles: state.profiles,
         orcaProfilesMultiProfileUi: state.multiProfileUi,
         orcaProfilesOpenedThisRun: state.openedThisRunProfileIds,
+        orcaProfileBrowserPaused: state.browserPaused === true,
         orcaProfileAuthStatus: authStatus,
         orcaProfilesLoading: false
       })
@@ -89,9 +104,17 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
     if (get().orcaProfileCreating) {
       return null
     }
-    set({ orcaProfileCreating: true })
+    set({
+      orcaProfileCreating: true,
+      orcaProfileFailure: null,
+      orcaProfileFailureOperation: 'create'
+    })
     try {
       const state = await window.api.orcaProfiles.createLocal({ name })
+      if ('status' in state) {
+        set({ orcaProfileFailure: state })
+        return null
+      }
       set({
         activeOrcaProfileId: state.activeProfileId,
         orcaProfiles: state.profiles
@@ -100,12 +123,7 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
       return state.profile
     } catch (err) {
       console.error('Failed to create Orca profile:', err)
-      toast.error(
-        translate('auto.store.slices.orca.profiles.612f7f6861', 'Failed to create profile'),
-        {
-          description: err instanceof Error ? err.message : String(err)
-        }
-      )
+      set({ orcaProfileFailure: { status: 'refused', code: 'unknown_profile_error' } })
       return null
     } finally {
       set({ orcaProfileCreating: false })
@@ -113,29 +131,35 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
   },
 
   renameOrcaProfile: async (profileId, name) => {
+    set({ orcaProfileFailure: null, orcaProfileFailureOperation: 'rename' })
     try {
       const state = await window.api.orcaProfiles.renameProfile({ profileId, name })
+      if ('status' in state) {
+        set({ orcaProfileFailure: state })
+        return false
+      }
       set({ activeOrcaProfileId: state.activeProfileId, orcaProfiles: state.profiles })
       return true
     } catch (err) {
       console.error('Failed to rename Orca profile:', err)
-      toast.error(translate('orcaProfiles.manage.renameFailed', 'Failed to rename profile'), {
-        description: err instanceof Error ? err.message : String(err)
-      })
+      set({ orcaProfileFailure: { status: 'refused', code: 'unknown_profile_error' } })
       return false
     }
   },
 
   deleteOrcaProfile: async (profileId) => {
+    set({ orcaProfileFailure: null, orcaProfileFailureOperation: 'delete' })
     try {
       const state = await window.api.orcaProfiles.deleteProfile({ profileId })
+      if ('status' in state) {
+        set({ orcaProfileFailure: state })
+        return false
+      }
       set({ activeOrcaProfileId: state.activeProfileId, orcaProfiles: state.profiles })
       return true
     } catch (err) {
       console.error('Failed to delete Orca profile:', err)
-      toast.error(translate('orcaProfiles.manage.deleteFailed', 'Failed to delete profile'), {
-        description: err instanceof Error ? err.message : String(err)
-      })
+      set({ orcaProfileFailure: { status: 'refused', code: 'unknown_profile_error' } })
       return false
     }
   },
@@ -146,9 +170,18 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
     if (!profileId || profileId === get().activeOrcaProfileId) {
       return { status: 'already-active' }
     }
-    set({ orcaProfileSwitching: true })
+    if (get().orcaProfileSwitching) return null
+    set({
+      orcaProfileSwitching: true,
+      orcaProfileFailure: null,
+      orcaProfileFailureOperation: 'switch',
+      orcaProfileRetryTargetId: profileId
+    })
     try {
       const result = await window.api.orcaProfiles.switchProfile({ profileId })
+      if (result.status === 'refused') {
+        set({ orcaProfileFailure: result, orcaProfileBrowserPaused: result.browserPaused === true })
+      }
       if (result?.status !== 'relaunching') {
         // Only actual relaunch locks switcher; stale already-active answers must unlock it.
         set({ orcaProfileSwitching: false })
@@ -157,19 +190,16 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
     } catch (err) {
       console.error('Failed to switch Orca profile:', err)
       set({ orcaProfileSwitching: false })
-      toast.error(
-        translate('auto.store.slices.orca.profiles.7d4bc516ee', 'Failed to switch profile'),
-        {
-          description: err instanceof Error ? err.message : String(err)
-        }
-      )
+      set({ orcaProfileFailure: { status: 'refused', code: 'unknown_profile_error' } })
       return null
     }
   },
 
   transferOrcaProfileProject: async (args) => {
+    set({ orcaProfileFailure: null, orcaProfileFailureOperation: 'transfer' })
     try {
       const result = await window.api.orcaProfiles.transferProject(args)
+      if (result.status === 'refused') set({ orcaProfileFailure: result })
       if (result.status === 'duplicate-target') {
         toast.error(
           translate(
@@ -184,12 +214,7 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
       return result
     } catch (err) {
       console.error('Failed to transfer Orca profile project:', err)
-      toast.error(
-        translate('auto.store.slices.orca.profiles.f03ae7f27b', 'Failed to transfer project'),
-        {
-          description: err instanceof Error ? err.message : String(err)
-        }
-      )
+      set({ orcaProfileFailure: { status: 'refused', code: 'unknown_profile_error' } })
       return null
     }
   }

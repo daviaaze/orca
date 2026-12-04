@@ -169,8 +169,8 @@ export function buildSetupSettingsSections(
             id: 'profiles',
             title: t('orcaProfiles.manage.title', 'Profiles'),
             description: t(
-              'orcaProfiles.manage.description',
-              'Separate sets of projects and settings in this Orca. Switching does not restart it.'
+              'profileUx.description',
+              'Profiles organize this Orca. Some services remain shared.'
             ),
             icon: UsersRound,
             searchEntries: getProfilesSettingsSearchEntries(),

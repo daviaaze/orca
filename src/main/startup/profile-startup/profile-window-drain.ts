@@ -1,9 +1,12 @@
 import { getProfileUIWindows } from './profile-ui-windows'
 import { prepareRendererForUpdate } from '../../window/renderer-relays/native-unload-coordinator'
 import { mainProcessState as state } from '../main-process-state'
+import type { ProfileSwitchBudget } from './profile-switch-budget'
 
 /** A full held checkpoint covers debounced changes as well as the window's in-flight session IPCs. */
-export async function drainProfileWindows(): Promise<(committed?: boolean) => void> {
+export async function drainProfileWindows(
+  budget?: ProfileSwitchBudget
+): Promise<(committed?: boolean) => void> {
   if (state.isQuitting) {
     throw new Error('orca_profile_switch_quitting')
   }
@@ -22,11 +25,9 @@ export async function drainProfileWindows(): Promise<(committed?: boolean) => vo
       // Each renderer joins its own durability receipt; a sibling's flush cannot stand in for it.
       for (const window of windows) {
         deadline.throwIfAborted()
-        const release = await prepareRendererForUpdate(
-          window.webContents,
-          'profile-switch',
-          deadline
-        )
+        const prepare = (signal: AbortSignal) =>
+          prepareRendererForUpdate(window.webContents, 'profile-switch', signal)
+        const release = await (budget ? budget.run(prepare) : prepare(deadline))
         if (release === null) {
           throw new Error('orca_profile_window_checkpoint_failed')
         }

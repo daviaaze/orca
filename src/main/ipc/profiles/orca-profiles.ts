@@ -21,9 +21,16 @@ import {
 } from '../../orca-profiles/cloud-auth/profile-cloud-sign-in-progress'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 import type { RegisterOrcaProfileHandlersOptions } from './orca-profile-action-handlers'
+import { readProfileBrowserRestartRequired } from '../../startup/profile-startup/profile-switch-health'
+import {
+  cancelActiveProfileSwitch,
+  readActiveProfileSwitch
+} from '../../startup/profile-startup/profile-switch-budget'
+import { profileIdFromArgs } from './orca-profile-id-arg'
 
 const ORCA_PROFILE_ACTION_IPC_CHANNELS = [
   'orcaProfiles:createLocal',
+  'orcaProfiles:resolveBrowserBlocker',
   'orcaProfiles:switch',
   'orcaProfiles:transferProject',
   'orcaProfiles:findProjectProfiles',
@@ -58,7 +65,8 @@ export function registerOrcaProfileHandlers(
   ipcMain.handle('orcaProfiles:list', (): OrcaProfileListResult => ({
     ...getOrcaProfileListState(),
     multiProfileUi: isMultiProfileUiEnabled(),
-    openedThisRunProfileIds: orcaProfilesOpenedThisRun()
+    openedThisRunProfileIds: orcaProfilesOpenedThisRun(),
+    browserPaused: readProfileBrowserRestartRequired()
   }))
 
   ipcMain.handle('orcaProfiles:authStatus', (): OrcaProfileAuthStatus =>
@@ -68,6 +76,10 @@ export function registerOrcaProfileHandlers(
   ipcMain.handle('orcaProfiles:signInProgress', (): OrcaCloudSignInProgress | null =>
     getOrcaCloudSignInProgress()
   )
+  ipcMain.handle('orcaProfiles:cancelSwitch', (_event, args: unknown) =>
+    cancelActiveProfileSwitch(profileIdFromArgs(args))
+  )
+  ipcMain.handle('orcaProfiles:switchProgress', () => readActiveProfileSwitch())
 
   // Push background invalidation; re-entering onAuthMutation would loop into the relay coordinator that just failed.
   onOrcaCloudSessionInvalidated(broadcastOrcaProfileAuthStatusChanged)
@@ -76,7 +88,8 @@ export function registerOrcaProfileHandlers(
 
   registerLazyIpcHandleGroup(ORCA_PROFILE_ACTION_IPC_CHANNELS, async (ipc) => {
     const { registerOrcaProfileActionHandlers } = await import('./orca-profile-action-handlers')
-    registerOrcaProfileActionHandlers(store, orcaAccount, options, ipc)
+    const { profileActionBoundary } = await import('./profile-action-boundary')
+    registerOrcaProfileActionHandlers(store, orcaAccount, options, profileActionBoundary(ipc))
   })
 
   registerLazyIpcHandleGroup(ORCA_PROFILE_ORG_MEMBER_IPC_CHANNELS, async (ipc) => {
@@ -93,6 +106,7 @@ export function registerOrcaProfileHandlers(
 
   registerLazyIpcHandleGroup(ORCA_PROFILE_EDIT_IPC_CHANNELS, async (ipc) => {
     const { registerOrcaProfileEditHandlers } = await import('./orca-profile-edit-handlers')
-    registerOrcaProfileEditHandlers(ipc)
+    const { profileActionBoundary } = await import('./profile-action-boundary')
+    registerOrcaProfileEditHandlers(profileActionBoundary(ipc))
   })
 }
