@@ -19,7 +19,12 @@ export async function verifyPreloadSource(source) {
     once: () => {},
     removeListener: () => {},
     send: () => {},
-    sendSync: () => {}
+    sendSync: (channel) => {
+      if (channel !== 'session:owner') {
+        throw new Error(`Unsupported synchronous preload channel: ${channel}`)
+      }
+      return { profileId: 'local-default', generation: 'preload-contract', managedDevice: false }
+    }
   }
   const electron = {
     contextBridge: { exposeInMainWorld: (name, api) => exposed.set(name, api) },
