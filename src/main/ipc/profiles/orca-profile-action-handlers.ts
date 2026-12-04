@@ -181,7 +181,9 @@ export function registerOrcaProfileActionHandlers(
         return { status: 'already-active' }
       }
       // Live cutover owns its flush and fences; relaunch hooks would mark this process as quitting.
-      await swapActiveProfile(profileId)
+      await swapActiveProfile(profileId, {
+        operationId: typeof args?.operationId === 'string' ? args.operationId.slice(0, 100) : undefined
+      })
       return { status: 'switched' }
     }
   )

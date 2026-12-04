@@ -1,6 +1,7 @@
 import { useAppStore } from '../../store'
 import { toast } from 'sonner'
 import { translate } from '../../i18n/i18n'
+import type { OrcaProfileSwitchProgress } from '../../../../shared/orca-profiles/profile-action-result'
 
 const PROFILE_SWITCH_WARNING_KEY = 'orca-profile-switch-warning'
 const PROFILE_ARRIVAL_KEY = 'orca-profile-arrival'
@@ -57,21 +58,39 @@ export function registerOrcaProfileSwitchIpcBridge(unsubs: (() => void)[]): void
     )
   }
   if (typeof api?.onSwitchProgress === 'function') {
+    const applyProgress = (progress: OrcaProfileSwitchProgress | null): void => {
+      useAppStore.setState((state) => {
+        const previous = state.orcaProfileProgress
+        const foreignRequest = progress && progress.requestId !== previous?.requestId &&
+          progress.operationId !== state.orcaProfileFailureRequestId
+        const restoredRecovery = !progress && previous?.phase === 'recovery' &&
+          previous.operationId === state.orcaProfileFailureRequestId &&
+          state.orcaProfileFailure?.code === 'orca_profile_rollback_failed'
+        return {
+          orcaProfileProgress: progress,
+          orcaProfileSwitching: progress ? true : previous ? false : state.orcaProfileSwitching,
+          ...((foreignRequest || restoredRecovery) ? {
+            orcaProfileFailure: null, orcaProfileFailureOperation: null,
+            orcaProfileFailureRequestId: null, orcaProfileRetryTargetId: null
+          } : {})
+        }
+      })
+      if (progress?.phase === 'opening') {
+        window.sessionStorage.setItem(PROFILE_ARRIVAL_KEY, progress.name)
+      }
+    }
     let received = false
     unsubs.push(
       api.onSwitchProgress((progress) => {
         received = true
-        useAppStore.setState({ orcaProfileProgress: progress })
-        if (progress?.phase === 'opening') {
-          window.sessionStorage.setItem(PROFILE_ARRIVAL_KEY, progress.name)
-        }
+        applyProgress(progress)
       })
     )
     void api
       .switchProgress()
       .then((progress) => {
         if (!received) {
-          useAppStore.setState({ orcaProfileProgress: progress })
+          applyProgress(progress)
         }
       })
       .catch((error: unknown) => console.warn('[profiles] Could not read switch progress:', error))

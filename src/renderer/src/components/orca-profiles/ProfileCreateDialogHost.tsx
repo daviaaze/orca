@@ -31,6 +31,10 @@ export function ProfileCreateDialogHost(): React.JSX.Element {
       if (state.orcaProfileCreating || state.orcaProfileSwitching) {
         return
       }
+      useAppStore.setState({
+        orcaProfileFailure: null, orcaProfileFailureOperation: 'create',
+        orcaProfileFailureRequestId: null, orcaProfileRetryTargetId: null
+      })
       setTarget({
         kind: 'create',
         suggestedName: nextNewProfileName(
@@ -48,7 +52,10 @@ export function ProfileCreateDialogHost(): React.JSX.Element {
     <ProfileNameDialog
       target={target}
       takenNames={profiles.map((profile) => profile.name)}
-      onClose={() => setTarget(null)}
+      onClose={() => {
+        setTarget(null)
+        useAppStore.setState({ orcaProfileFailure: null, orcaProfileFailureRequestId: null })
+      }}
       returnFocusTo={() => opener.current}
     />
   )

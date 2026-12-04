@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useState } from 'react'
+import { useId, useState } from 'react'
 import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
@@ -45,7 +45,10 @@ export function ProfileNameDialog({
   const [value, setValue] = useState('')
   const [busy, setBusy] = useState(false)
   const [switchNow, setSwitchNow] = useState(false)
-  const failure = useAppStore((s) => s.orcaProfileFailure)
+  const failure = useAppStore((s) =>
+    (target?.kind === 'create' && s.orcaProfileFailureOperation === 'create') ||
+    (target?.kind === 'rename' && s.orcaProfileFailureOperation === 'rename' &&
+      s.orcaProfileRetryTargetId === target.profile.id) ? s.orcaProfileFailure : null)
   // Seed on every open so a cancelled draft cannot reappear; the last target stays while the dialog closes.
   const [shown, setShown] = useState(target)
   if (target && target !== shown) {
@@ -53,11 +56,6 @@ export function ProfileNameDialog({
     setValue(target.kind === 'create' ? target.suggestedName : target.profile.name)
     setSwitchNow(false)
   }
-  useEffect(() => {
-    if (target) {
-      useAppStore.setState({ orcaProfileFailure: null })
-    }
-  }, [target])
 
   const name = normalizeOrcaProfileName(value)
   const taken =

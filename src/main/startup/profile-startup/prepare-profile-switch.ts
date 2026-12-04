@@ -20,12 +20,14 @@ import { assertManagedProfileSelection } from '../../orca-profiles/managed-polic
 import { isBackgroundLaunch } from '../../window/activation/foreground-activation-policy'
 import type { ProfileSwitchBudget } from './profile-switch-budget'
 import type { SwapActiveProfileOptions } from './swap-active-profile'
+import type { Store } from '../../persistence/loading-store/store'
 
 export async function prepareProfileSwitch(
   newProfileId: string,
   options: SwapActiveProfileOptions,
   budget: ProfileSwitchBudget,
-  list: OrcaProfileListState
+  list: OrcaProfileListState,
+  captureDestination: (store: Store) => void
 ) {
   const currentStore = state.store && captureProfileStore(state.store)
   const outgoing = state.activeOrcaProfile
@@ -80,7 +82,8 @@ export async function prepareProfileSwitch(
       onPersistenceFailure: reportProfileStateWriteFailure,
       onPersistenceSaveDelayChanged: reportProfileStateSaveDelay,
       signal
-    })
+    }),
+    (destination) => captureDestination(destination.store)
   )
   const incoming: ActiveOrcaProfileState = {
     index: { ...outgoing.index, activeProfileId: newProfileId, profiles },

@@ -5,11 +5,15 @@ import { runProfileOperation } from '../persistence/loading-store/profile-operat
 export function installProfileIpcAdmission(): void {
   const register = ipcMain.handle.bind(ipcMain)
   ipcMain.handle = (channel, listener) => {
-    // Exclusive operations own admission even while queued; tracking them would make cutover await itself.
+    // Preserve the three existing operation-specific admission exceptions.
+    // Cancel/progress only control or observe the active in-memory switch, without store/browser work;
+    // their handlers require a registered UI main frame and Cancel also requires its request token.
     if (
       channel === 'orcaProfiles:switch' ||
       channel === 'orcaProfiles:transferProject' ||
-      channel === 'orcaProfiles:delete'
+      channel === 'orcaProfiles:delete' ||
+      channel === 'orcaProfiles:cancelSwitch' ||
+      channel === 'orcaProfiles:switchProgress'
     ) {
       register(channel, listener)
       return

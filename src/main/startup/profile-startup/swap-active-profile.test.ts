@@ -1,4 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as ProfileStoreExclusion from './profile-store-exclusion'
+import { readActiveProfileSwitch } from './profile-switch-budget'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -48,6 +50,8 @@ vi.mock('../../browser/sessions/browser-profile-cutover', () => ({
     constructor(private readonly admission: { resume: () => void }) {}
     prepare = browserLifecycle.prepare
     restore = browserLifecycle.restore
+    restoreContext = async (): Promise<void> => {}
+    get outgoingContextReady(): boolean { return true }
     publish = browserLifecycle.publish
     get recreateOutgoingWindows(): boolean {
       return browserLifecycle.recreate
@@ -58,6 +62,18 @@ vi.mock('../../browser/sessions/browser-profile-cutover', () => ({
   }
 }))
 const connector = vi.hoisted(() => ({ resume: vi.fn() }))
+const recoveryReleases = vi.hoisted(() => new Set<() => void>())
+vi.mock('./profile-store-exclusion', async (importOriginal) => {
+  const actual = await importOriginal<typeof ProfileStoreExclusion>()
+  return {
+    ...actual,
+    holdProfileStoreRecovery: (owner: object) => {
+      const release = actual.holdProfileStoreRecovery(owner)
+      recoveryReleases.add(release)
+      return release
+    }
+  }
+})
 const profileWindow = vi.hoisted(() => ({ visible: false, send: vi.fn(), reload: vi.fn() }))
 const persistenceFailure = vi.hoisted(() => vi.fn())
 vi.mock('./profile-state-write-failure', () => ({
@@ -179,6 +195,9 @@ afterEach(async () => {
   browserFence?.resume()
   profileOperations.pauseProfileOperations().resume()
   await closeTestStores()
+  // Production recovery seals survive until exit; closed fixture stores model independent processes.
+  for (const release of recoveryReleases) { release() }
+  recoveryReleases.clear()
   clearMigrationUnsupportedPty('failed-destination')
   rmSync(directory, { recursive: true, force: true })
 })
@@ -624,7 +643,8 @@ it('does not resume any profile consumer when the published index no longer matc
     publish(profileId, userDataPath)
     throw new Error('index publication completed before the publisher failed')
   })
-  await expect(swapActiveProfile(destination)).rejects.toThrow('index publication completed')
+  await expect(swapActiveProfile(destination)).rejects.toThrow('orca_profile_rollback_failed')
+  expect(readActiveProfileSwitch()).toMatchObject({ phase: 'recovery', canCancel: false })
   expect(JSON.parse(readFileSync(getOrcaProfileIndexPath(directory), 'utf8')).activeProfileId).toBe(
     destination
   )
@@ -648,7 +668,8 @@ it('requires the actual published index, not a readable backup, before reopening
     }
     await flush(...args)
   })
-  await expect(swapActiveProfile(destination)).rejects.toThrow('outgoing final flush refused')
+  await expect(swapActiveProfile(destination)).rejects.toThrow('orca_profile_rollback_failed')
+  expect(readActiveProfileSwitch()).toMatchObject({ phase: 'recovery', canCancel: false })
   expect(readFileSync(path, 'utf8')).toBe('{incomplete')
   expect(mainProcessState.store?.getProfileId()).toBe('local-default')
   expect(() => profileOperations.runProfileOperation(() => 'unsafe store access')).toThrow(

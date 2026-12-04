@@ -16,7 +16,8 @@ import { profileFailureText } from './profile-failure-text'
 async function resolveProfileBrowserPage(
   id: string,
   close: boolean,
-  target: string | null
+  target: string | null,
+  requestId: string | null
 ): Promise<void> {
   try {
     const result = await window.api.orcaProfiles.resolveBrowserBlocker(
@@ -24,11 +25,13 @@ async function resolveProfileBrowserPage(
       close ? 'close' : 'show',
       target ?? ''
     )
+    const state = useAppStore.getState()
+    if (state.orcaProfileFailureRequestId !== requestId || state.orcaProfileProgress) { return }
     if (result.status === 'refused') {
-      useAppStore.setState({ orcaProfileFailure: result })
+      useAppStore.setState((current) => current.orcaProfileFailureRequestId === requestId
+        ? { orcaProfileFailure: result } : current)
       return
     }
-    const state = useAppStore.getState()
     if (close) {
       state.closeBrowserPage(result.pageId)
       if (target) {
@@ -39,13 +42,13 @@ async function resolveProfileBrowserPage(
         state.setActiveWorktree(result.worktreeId)
         state.focusBrowserTabInWorktree(result.worktreeId, result.pageId, { surfacePane: true })
       }
-      useAppStore.setState({ orcaProfileFailure: null })
+      useAppStore.setState((current) => current.orcaProfileFailureRequestId === requestId
+        ? { orcaProfileFailure: null, orcaProfileFailureRequestId: null } : current)
     }
   } catch (error) {
     console.warn('[profiles] Browser blocker action failed:', error)
-    useAppStore.setState({
-      orcaProfileFailure: { status: 'refused', code: 'unknown_profile_error' }
-    })
+    useAppStore.setState((current) => current.orcaProfileFailureRequestId === requestId
+      ? { orcaProfileFailure: { status: 'refused', code: 'unknown_profile_error' } } : current)
   }
 }
 
@@ -54,16 +57,20 @@ export function ProfileActionErrorDialog(): React.JSX.Element {
   const failure = useAppStore((s) => s.orcaProfileFailure)
   const operation = useAppStore((s) => s.orcaProfileFailureOperation)
   const target = useAppStore((s) => s.orcaProfileRetryTargetId)
+  const requestId = useAppStore((s) => s.orcaProfileFailureRequestId)
+  const progress = useAppStore((s) => s.orcaProfileProgress)
   const [busy, setBusy] = useState(false)
-  const open = Boolean(failure && (operation === 'switch' || operation === 'transfer'))
+  const open = Boolean(!progress && failure && (operation === 'switch' || operation === 'transfer'))
   const resolvePage = (id: string, close: boolean): void => {
     setBusy(true)
-    void resolveProfileBrowserPage(id, close, target).finally(() => setBusy(false))
+    void resolveProfileBrowserPage(id, close, target, requestId).finally(() => setBusy(false))
   }
   return (
     <Dialog
       open={open}
-      onOpenChange={(value) => !value && useAppStore.setState({ orcaProfileFailure: null })}
+      onOpenChange={(value) => !value && useAppStore.setState({
+        orcaProfileFailure: null, orcaProfileFailureRequestId: null
+      })}
     >
       <DialogContent size="form">
         <DialogHeader>
