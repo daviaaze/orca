@@ -86,49 +86,58 @@ afterEach(async () => {
 })
 
 describe('profile move recovery source ownership', () => {
-  it.each([1, 2])(
-    'preserves a version %i journal instead of replaying its live source',
-    (version) => {
-      const sourceBefore = readProfileStateWithRevision('local-default', directory)
-      const targetBefore = readProfileStateWithRevision(target, directory)
-      interruptMove('local-default', target)
-      if (version === 1) {
-        const [intent] = readPendingProfileProjectMoveIntents(directory)
-        const targetAfter = readProfileStateWithRevision(target, directory)
-        const sourceAfterJson = JSON.stringify(removeSourceRepo(sourceBefore.state, repo.id))
-        moveRecovery.removeProfileProjectMoveIntent(directory, intent!.id)
-        moveRecovery.persistProfileProjectMoveIntent(directory, {
-          version: 1,
-          id: intent!.id,
-          sourceProfileId: 'local-default',
-          targetProfileId: target,
-          expectedSourceRevision: sourceBefore.revision!,
-          expectedTargetRevision: targetBefore.revision!,
-          sourceBeforeHash: hashProfileStatePayload(sourceBefore.serialized!),
-          targetBeforeHash: hashProfileStatePayload(targetBefore.serialized!),
-          sourceAfterHash: hashProfileStatePayload(sourceAfterJson),
-          targetAfterHash: hashProfileStatePayload(targetAfter.serialized!),
-          sourceAfterJson,
-          targetAfterJson: targetAfter.serialized!
-        })
-      }
-      const journals = readPendingProfileProjectMoveIntents(directory)
-      const committedTarget = domainState.readProfileProjectTransferState(target, directory)
-
-      expect(() =>
-        moveRecovery.recoverPendingProfileProjectMoves(directory, target, {
-          liveProfileIds: new Set(['local-default'])
-        })
-      ).toThrow('profile_move_recovery_requires_source_maintenance')
-
-      expect(readProfileStateWithRevision('local-default', directory)).toEqual(sourceBefore)
-      expect(domainState.readProfileProjectTransferState(target, directory)).toEqual(
-        committedTarget
-      )
-      expect(readPendingProfileProjectMoveIntents(directory)).toEqual(journals)
-      expect(index.getOrcaProfileListState(directory).activeProfileId).toBe('local-default')
+  it.each(
+    [1, 2].flatMap((version) =>
+      ['named', 'nameless', 'other-owner'].map((label) => ({ version, label }))
+    )
+  )('preserves version $version journal with $label live-source metadata', ({ version, label }) => {
+    const sourceBefore = readProfileStateWithRevision('local-default', directory)
+    const targetBefore = readProfileStateWithRevision(target, directory)
+    interruptMove('local-default', target)
+    if (version === 1) {
+      const [intent] = readPendingProfileProjectMoveIntents(directory)
+      const targetAfter = readProfileStateWithRevision(target, directory)
+      const sourceAfterJson = JSON.stringify(removeSourceRepo(sourceBefore.state, repo.id))
+      moveRecovery.removeProfileProjectMoveIntent(directory, intent!.id)
+      moveRecovery.persistProfileProjectMoveIntent(directory, {
+        version: 1,
+        id: intent!.id,
+        sourceProfileId: 'local-default',
+        targetProfileId: target,
+        expectedSourceRevision: sourceBefore.revision!,
+        expectedTargetRevision: targetBefore.revision!,
+        sourceBeforeHash: hashProfileStatePayload(sourceBefore.serialized!),
+        targetBeforeHash: hashProfileStatePayload(targetBefore.serialized!),
+        sourceAfterHash: hashProfileStatePayload(sourceAfterJson),
+        targetAfterHash: hashProfileStatePayload(targetAfter.serialized!),
+        sourceAfterJson,
+        targetAfterJson: targetAfter.serialized!
+      })
     }
-  )
+    const journals = readPendingProfileProjectMoveIntents(directory)
+    const profileIndex = index.loadOrCreateProfileIndex(directory)
+    const committedTarget = domainState.readProfileProjectTransferState(target, directory)
+
+    expect(() =>
+      moveRecovery.recoverPendingProfileProjectMoves(directory, target, {
+        liveProfileIds: new Set(['local-default']),
+        liveSource: () => ({
+          profileId: label === 'other-owner' ? otherSource : 'local-default',
+          repos: [{ id: repo.id, displayName: label === 'nameless' ? '' : repo.displayName }]
+        })
+      })
+    ).toThrow(
+      expect.objectContaining({
+        message: 'profile_move_recovery_requires_source_maintenance',
+        projectName: label === 'named' ? repo.displayName : undefined
+      })
+    )
+
+    expect(readProfileStateWithRevision('local-default', directory)).toEqual(sourceBefore)
+    expect(domainState.readProfileProjectTransferState(target, directory)).toEqual(committedTarget)
+    expect(readPendingProfileProjectMoveIntents(directory)).toEqual(journals)
+    expect(index.loadOrCreateProfileIndex(directory)).toEqual(profileIndex)
+  })
 
   it('refuses deletion without changing either journal or index when a move source is live', async () => {
     interruptMove('local-default', target)

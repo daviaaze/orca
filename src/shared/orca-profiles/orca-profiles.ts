@@ -103,10 +103,6 @@ export type SwitchOrcaProfileArgs = {
   profileId: string
 }
 
-export type SwitchOrcaProfileResult =
-  | { status: 'already-active' | 'relaunching' | 'switched' }
-  | OrcaProfileRefusal
-
 export type TransferOrcaProfileProjectMode = 'move' | 'copy'
 
 export type TransferOrcaProfileProjectArgs = {

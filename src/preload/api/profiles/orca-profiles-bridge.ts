@@ -6,13 +6,17 @@ import {
   ORCA_PROFILE_SWITCHED_CHANNEL,
   type OrcaCloudSignInProgress,
   type OrcaProfileListResult,
-  type SwitchOrcaProfileResult,
   type TransferOrcaProfileProjectResult
 } from '../../../shared/orca-profiles/orca-profiles'
 import { prepareAndInvokeAppRestart } from '../../renderer/restart/renderer-restart-wiring'
 import { awaitBeforeUnloadCheckpoint } from '../../renderer/renderer-runtime'
 import { rendererProfileSessionOwner } from '../../renderer/profile-session-writes'
-import type { OrcaProfileSwitchProgress } from '../../../shared/orca-profiles/profile-action-result'
+import type {
+  OrcaProfileSwitchProgress,
+  SwitchOrcaProfileResult
+} from '../../../shared/orca-profiles/profile-action-result'
+import { holdProfileCheckpointPurpose } from '../../../shared/orca-profiles/profile-checkpoint-purpose'
+import { createNonSecureContextUuid } from '../../../shared/identifiers/non-secure-context-uuid'
 
 export const orcaProfilesApi = {
   initialManagedDevice:
@@ -48,8 +52,13 @@ export const orcaProfilesApi = {
     ipcRenderer.on('orcaProfiles:switchProgress', listener)
     return () => ipcRenderer.removeListener('orcaProfiles:switchProgress', listener)
   },
-  resolveBrowserBlocker: (id, action) =>
-    ipcRenderer.invoke('orcaProfiles:resolveBrowserBlocker', { id, action }),
+  onBrowserRestartRequired: (callback: () => void): (() => void) => {
+    const listener = (): void => callback()
+    ipcRenderer.on('orcaProfiles:browserRestartRequired', listener)
+    return () => ipcRenderer.removeListener('orcaProfiles:browserRestartRequired', listener)
+  },
+  resolveBrowserBlocker: (id, action, targetProfileId) =>
+    ipcRenderer.invoke('orcaProfiles:resolveBrowserBlocker', { id, action, targetProfileId }),
   onProfileSwitched: (callback: (warning?: boolean) => void): (() => void) => {
     const listener = (_event: unknown, warning: unknown): void => callback(warning === true)
     ipcRenderer.on(ORCA_PROFILE_SWITCHED_CHANNEL, listener)
@@ -65,12 +74,20 @@ export const orcaProfilesApi = {
     if (args.sourceProfileId !== current.activeProfileId) {
       return invoke()
     }
-    return prepareAndInvokeAppRestart(
-      window,
-      invoke,
-      awaitBeforeUnloadCheckpoint,
-      (result) => result.status === 'transferred' && result.willRelaunch === true
+    const releasePurpose = holdProfileCheckpointPurpose(
+      createNonSecureContextUuid(),
+      'profile-transfer'
     )
+    try {
+      return await prepareAndInvokeAppRestart(
+        window,
+        invoke,
+        awaitBeforeUnloadCheckpoint,
+        (result) => result.status === 'transferred' && result.willRelaunch === true
+      )
+    } finally {
+      releasePurpose()
+    }
   },
   findProjectProfiles: (args) => ipcRenderer.invoke('orcaProfiles:findProjectProfiles', args),
   connectCurrent: () => ipcRenderer.invoke('orcaProfiles:connectCurrent'),

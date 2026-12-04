@@ -33,12 +33,13 @@ export function SidebarProfileMenu(): React.JSX.Element | null {
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
             <Button
-              variant="ghost"
+              variant="ghost-muted"
               size="xs"
               type="button"
+              data-profile-trigger
               aria-label={label}
               title={label}
-              className="min-w-0 max-w-40 gap-1.5 text-muted-foreground"
+              className="min-w-0 max-w-40"
             >
               {active && <ProfileAvatar profile={active} profiles={profiles} />}
               <span className="truncate">{active?.name}</span>

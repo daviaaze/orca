@@ -2708,7 +2708,6 @@
         },
         "orca": {
           "profiles": {
-            "612f7f6861": "Profil konnte nicht erstellt werden",
             "319d7cf39b": "Cloud-Profil erstellt",
             "d6e764e7db": "Dieses Profil erneut verbinden",
             "f0c9e11a6d": "Cloud-Profil konnte nicht erstellt werden",
@@ -2719,9 +2718,7 @@
             "a37b5e6d37": "Von Orca abgemeldet",
             "83600521e7": "Abmelden fehlgeschlagen",
             "76deec8f58": "Organisation konnte nicht gewechselt werden",
-            "7d4bc516ee": "Profil konnte nicht gewechselt werden",
             "f518e89aa5": "Projekt existiert bereits in diesem Profil",
-            "f03ae7f27b": "Projekt konnte nicht übertragen werden",
             "signInTimedOut": "Zeitüberschreitung bei der Anmeldung"
           }
         },

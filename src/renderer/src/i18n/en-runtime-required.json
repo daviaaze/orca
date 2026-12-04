@@ -3641,6 +3641,26 @@
       "tfc425a57": "Multipass VM Recipes"
     }
   },
+  "profileUx": {
+    "activeDelete": "Switch to another profile before deleting this one.",
+    "activeTransfer": "Switch away from the destination profile before moving this project.",
+    "browserProtected": "Some browser tabs have live state that cannot be restored. Review or close them before switching.",
+    "canceled": "Profile switch canceled.",
+    "changed": "The session changed while switching. Try again.",
+    "defaultDelete": "The default profile cannot be deleted.",
+    "desktopOnly": "Profile management is available in the Orca desktop app.",
+    "duplicateName": "Another profile already has this name.",
+    "invalidName": "Enter a profile name.",
+    "managed": "Your organization requires a signed-in profile.",
+    "missing": "This profile no longer exists. Refresh the profile list.",
+    "quitting": "Orca is closing. Open it again to switch profiles.",
+    "restartDelete": "Restart Orca before deleting a profile that has been open in this run.",
+    "restartRequired": "Orca could not confirm the active profile. Restart Orca before continuing.",
+    "saveFailed": "Orca could not save the current session. Try again.",
+    "signedInDelete": "Sign out of this profile before deleting it.",
+    "staleBlocker": "This tab or profile changed. Try switching again.",
+    "timeout": "The switch took too long. Your current profile was kept. Try again."
+  },
   "projectViews": {
     "error": {
       "tooLargeCount_one": "This view has {{count}} item — too large to render in Orca. Narrow the view's filter on GitHub.",

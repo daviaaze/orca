@@ -6,13 +6,17 @@ import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { ProfileActionErrorDialog } from './ProfileActionErrorDialog'
+import { ProfileBrowserPaused } from './ProfileBrowserPaused'
+import { ProfileCreateDialogHost } from './ProfileCreateDialogHost'
+import { holdProfileInput } from '../../../../shared/orca-profiles/profile-input-hold'
 
-export const PROFILE_ARRIVAL_KEY = 'orca-profile-arrival'
+const PROFILE_ARRIVAL_KEY = 'orca-profile-arrival'
 
 export function ProfileSwitchSurface(): React.JSX.Element {
   const t = useTranslate()
   const progress = useAppStore((s) => s.orcaProfileProgress)
   const hydrated = useAppStore((s) => s.hydrationSucceeded)
+  const restorationReady = useAppStore((s) => s.terminalStartupRestorationReady)
   const activeName = useAppStore(
     (s) => s.orcaProfiles.find((p) => p.id === s.activeOrcaProfileId)?.name
   )
@@ -27,31 +31,34 @@ export function ProfileSwitchSurface(): React.JSX.Element {
     setArrival(window.sessionStorage.getItem(PROFILE_ARRIVAL_KEY))
   }, [])
   useEffect(() => {
-    if (!arrival || !hydrated) return
+    if (!arrival || !restorationReady) {
+      return
+    }
     window.sessionStorage.removeItem(PROFILE_ARRIVAL_KEY)
     setArrival(null)
-    toast.success(t('profileUx.arrived', 'Now in {{name}}', { name: arrival }))
-  }, [arrival, hydrated, t])
+    if (hydrated) {
+      toast.success(t('profileUx.arrived', 'Now in {{name}}', { name: arrival }))
+    }
+  }, [arrival, hydrated, restorationReady, t])
+  const startedAt = progress?.startedAt
   useEffect(() => {
     setSlow(false)
     setCanceling(false)
-    if (!progress) return
+    if (startedAt === undefined) {
+      return
+    }
     const timer = window.setTimeout(
       () => setSlow(true),
-      Math.max(0, 5_000 - (Date.now() - progress.startedAt))
+      Math.max(0, 5_000 - (Date.now() - startedAt))
     )
     return () => window.clearTimeout(timer)
-  }, [progress?.profileId, progress?.startedAt])
-  const pending = progress !== null || (arrival !== null && !hydrated)
+  }, [startedAt])
+  const pending = progress !== null || (arrival !== null && !restorationReady)
   useEffect(() => {
-    if (!pending) return
-    const root = document.getElementById('root')
-    if (!root) return
-    const previous = root.inert
-    root.inert = true
-    return () => {
-      root.inert = previous
+    if (!pending) {
+      return
     }
+    return holdProfileInput('renderer-profile-overlay')
   }, [pending])
   const phase =
     !progress || progress.phase === 'opening'
@@ -61,6 +68,8 @@ export function ProfileSwitchSurface(): React.JSX.Element {
         : t('profileUx.browser', 'Preparing the browser')
   return (
     <>
+      <ProfileBrowserPaused />
+      <ProfileCreateDialogHost />
       {pending &&
         createPortal(
           <div className="fixed inset-0 z-[200] flex items-center justify-center bg-background/95">

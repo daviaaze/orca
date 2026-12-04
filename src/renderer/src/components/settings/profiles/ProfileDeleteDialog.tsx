@@ -14,13 +14,16 @@ import { DialogCancel, DialogError, DialogWarning } from '@/components/ui/dialog
 import type { OrcaProfileSummary } from '../../../../../shared/orca-profiles/orca-profiles'
 import { ProfileScope } from '@/components/orca-profiles/ProfileScope'
 import { profileFailureText } from '@/components/orca-profiles/profile-failure-text'
+import { AlertTriangle } from 'lucide-react'
 
 export function ProfileDeleteDialog({
   profile,
-  onClose
+  onClose,
+  returnFocusTo
 }: {
   profile: OrcaProfileSummary | null
   onClose: () => void
+  returnFocusTo?: () => HTMLElement | null
 }): React.JSX.Element {
   const t = useTranslate()
   const [busy, setBusy] = useState(false)
@@ -38,12 +41,25 @@ export function ProfileDeleteDialog({
     setBusy(true)
     const deleted = await useAppStore.getState().deleteOrcaProfile(profile.id)
     setBusy(false)
-    if (deleted) onClose()
+    if (deleted) {
+      onClose()
+    }
   }
 
   return (
     <Dialog open={profile !== null} onOpenChange={(open) => !open && !busy && onClose()}>
-      <DialogContent size="confirm" busy={busy} initialFocus="cancel">
+      <DialogContent
+        size="form"
+        busy={busy}
+        initialFocus="cancel"
+        onCloseAutoFocus={(event) => {
+          const opener = returnFocusTo?.()
+          if (opener?.isConnected) {
+            event.preventDefault()
+            opener.focus()
+          }
+        }}
+      >
         <DialogHeader>
           <DialogTitle>
             {t('orcaProfiles.manage.deleteTitle', 'Delete profile “{{name}}”?', {
@@ -58,11 +74,14 @@ export function ProfileDeleteDialog({
           </DialogDescription>
         </DialogHeader>
         <ProfileScope />
-        <DialogWarning>
-          {t(
-            'orcaProfiles.manage.deleteTerminalsWarning',
-            'Terminals still running in this profile are not stopped. Close them first.'
-          )}
+        <DialogWarning className="flex items-start">
+          <AlertTriangle className="mt-0.5 mr-2 size-4 shrink-0" aria-hidden />
+          <span>
+            {t(
+              'profileUx.terminalsWarning',
+              'Background terminals are shared and are not stopped when a profile is deleted.'
+            )}
+          </span>
         </DialogWarning>
         {failure && <DialogError>{profileFailureText(failure, t)}</DialogError>}
         <DialogFooter>
@@ -75,7 +94,7 @@ export function ProfileDeleteDialog({
             onClick={() => void confirm()}
           >
             {busy
-              ? t('orcaProfiles.manage.deleting', 'Deleting…')
+              ? t('profileUx.deleting', 'Deleting…')
               : t('orcaProfiles.manage.deleteConfirm', 'Delete profile')}
           </Button>
         </DialogFooter>

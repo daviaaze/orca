@@ -1,7 +1,9 @@
 import type { OrcaProfileSwitchProgress } from '../../../shared/orca-profiles/profile-action-result'
 import { getProfileUIWindows } from './profile-ui-windows'
 
-let active: ProfileSwitchBudget | undefined
+let active:
+  | { profileId: string; progress: OrcaProfileSwitchProgress; cancel: () => boolean }
+  | undefined
 
 export function cancelActiveProfileSwitch(profileId: string): boolean {
   return active?.profileId === profileId ? active.cancel() : false
@@ -24,12 +26,14 @@ export class ProfileSwitchBudget {
     private readonly caller?: AbortSignal
   ) {
     this.progress = { profileId, name, phase: 'saving', canCancel: true, startedAt: Date.now() }
-    active = this
+    active = { profileId, progress: this.progress, cancel: () => this.cancel() }
     this.publish()
   }
 
   cancel(): boolean {
-    if (this.committed || this.cancellation.signal.aborted) return false
+    if (this.committed || this.cancellation.signal.aborted) {
+      return false
+    }
     this.cancellation.abort(new Error('orca_profile_switch_canceled'))
     return true
   }
@@ -40,7 +44,9 @@ export class ProfileSwitchBudget {
   }
 
   checkpoint(): void {
-    if (Date.now() >= this.deadline) throw new Error('orca_profile_persistence_timeout')
+    if (Date.now() >= this.deadline) {
+      throw new Error('orca_profile_persistence_timeout')
+    }
     if (!this.committed && (this.caller?.aborted || this.cancellation.signal.aborted)) {
       throw new Error('orca_profile_switch_canceled')
     }
@@ -53,14 +59,20 @@ export class ProfileSwitchBudget {
   }
 
   async run<T>(operation: (signal: AbortSignal) => Promise<T>, rollback = false): Promise<T> {
-    if (!rollback) this.checkpoint()
+    if (!rollback) {
+      this.checkpoint()
+    }
     const remaining = this.deadline - Date.now()
-    if (remaining <= 0) throw new Error('orca_profile_persistence_timeout')
+    if (remaining <= 0) {
+      throw new Error('orca_profile_persistence_timeout')
+    }
     const timeout = new AbortController()
     const signals = [timeout.signal]
     if (!rollback && !this.committed) {
       signals.push(this.cancellation.signal)
-      if (this.caller) signals.push(this.caller)
+      if (this.caller) {
+        signals.push(this.caller)
+      }
     }
     const signal = AbortSignal.any(signals)
     const timer = setTimeout(
@@ -77,29 +89,38 @@ export class ProfileSwitchBudget {
             : new Error('orca_profile_switch_canceled')
         )
       signal.addEventListener('abort', onAbort, { once: true })
-      if (signal.aborted) onAbort()
+      if (signal.aborted) {
+        onAbort()
+      }
       const result = await Promise.race([operation(signal), interrupted])
-      if (!rollback) this.checkpoint()
+      if (!rollback) {
+        this.checkpoint()
+      }
       return result
     } finally {
       clearTimeout(timer)
-      if (onAbort) signal.removeEventListener('abort', onAbort)
+      if (onAbort) {
+        signal.removeEventListener('abort', onAbort)
+      }
     }
   }
 
   finish(): void {
-    if (active === this) active = undefined
+    if (active?.progress === this.progress) {
+      active = undefined
+    }
     this.publish()
   }
 
   private publish(): void {
     for (const window of getProfileUIWindows()) {
       try {
-        if (!window.webContents.isDestroyed())
+        if (!window.webContents.isDestroyed()) {
           window.webContents.send(
             'orcaProfiles:switchProgress',
-            active === this ? this.progress : null
+            active?.progress === this.progress ? this.progress : null
           )
+        }
       } catch (error) {
         console.warn('[profiles] Switch progress delivery failed:', error)
       }

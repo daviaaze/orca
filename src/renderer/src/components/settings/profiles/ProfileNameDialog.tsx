@@ -20,6 +20,7 @@ import {
 import type { OrcaProfileSummary } from '../../../../../shared/orca-profiles/orca-profiles'
 import { ProfileScope } from '@/components/orca-profiles/ProfileScope'
 import { profileFailureText } from '@/components/orca-profiles/profile-failure-text'
+import { Checkbox } from '@/components/ui/checkbox'
 
 export type ProfileNameDialogTarget =
   | { kind: 'create'; suggestedName: string }
@@ -29,27 +30,33 @@ export type ProfileNameDialogTarget =
 export function ProfileNameDialog({
   target,
   takenNames,
-  onClose
+  onClose,
+  returnFocusTo
 }: {
   target: ProfileNameDialogTarget | null
   /** Names of the other profiles, compared without case. */
   takenNames: readonly string[]
   onClose: () => void
+  returnFocusTo?: () => HTMLElement | null
 }): React.JSX.Element {
   const t = useTranslate()
   const inputId = useId()
   const errorId = useId()
   const [value, setValue] = useState('')
   const [busy, setBusy] = useState(false)
+  const [switchNow, setSwitchNow] = useState(false)
   const failure = useAppStore((s) => s.orcaProfileFailure)
   // Seed on every open so a cancelled draft cannot reappear; the last target stays while the dialog closes.
   const [shown, setShown] = useState(target)
   if (target && target !== shown) {
     setShown(target)
     setValue(target.kind === 'create' ? target.suggestedName : target.profile.name)
+    setSwitchNow(false)
   }
   useEffect(() => {
-    if (target) useAppStore.setState({ orcaProfileFailure: null })
+    if (target) {
+      useAppStore.setState({ orcaProfileFailure: null })
+    }
   }, [target])
 
   const name = normalizeOrcaProfileName(value)
@@ -67,13 +74,21 @@ export function ProfileNameDialog({
     }
     setBusy(true)
     const store = useAppStore.getState()
-    const done =
-      target.kind === 'create'
-        ? (await store.createLocalOrcaProfile(name)) !== null
-        : await store.renameOrcaProfile(target.profile.id, name)
-    setBusy(false)
-    if (done) {
-      onClose()
+    if (target.kind === 'create') {
+      const created = await store.createLocalOrcaProfile(name)
+      setBusy(false)
+      if (created) {
+        onClose()
+        if (switchNow) {
+          void store.switchOrcaProfile(created.id)
+        }
+      }
+    } else {
+      const renamed = await store.renameOrcaProfile(target.profile.id, name)
+      setBusy(false)
+      if (renamed) {
+        onClose()
+      }
     }
   }
 
@@ -82,6 +97,13 @@ export function ProfileNameDialog({
       <DialogContent
         size="form"
         busy={busy}
+        onCloseAutoFocus={(event) => {
+          const opener = returnFocusTo?.()
+          if (opener?.isConnected) {
+            event.preventDefault()
+            opener.focus()
+          }
+        }}
         // Only a new profile has a line to describe it.
         {...(shown?.kind === 'create' ? {} : { 'aria-describedby': undefined })}
       >
@@ -130,6 +152,17 @@ export function ProfileNameDialog({
           ) : null}
           {failure && <DialogError>{profileFailureText(failure, t)}</DialogError>}
         </div>
+        {shown?.kind === 'create' && (
+          <Label variant="control" className="flex items-center">
+            <Checkbox
+              className="mr-2"
+              checked={switchNow}
+              disabled={busy}
+              onCheckedChange={(checked) => setSwitchNow(checked === true)}
+            />
+            {t('profileUx.switchNow', 'Switch to it now')}
+          </Label>
+        )}
         <DialogFooter>
           <DialogCancel />
           <Button type="button" size="sm" disabled={!canSubmit} onClick={() => void submit()}>

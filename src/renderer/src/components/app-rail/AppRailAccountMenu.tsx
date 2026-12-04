@@ -156,6 +156,7 @@ export function AppRailAccountMenu({
               <AppRailButton
                 ref={triggerRef}
                 itemId="account"
+                data-profile-trigger
                 label={label}
                 // Setup progress shows as the menu's Milestones row; screen readers also hear it on the button.
                 aria-describedby={milestones ? setupDescriptionId : undefined}
@@ -169,7 +170,9 @@ export function AppRailAccountMenu({
           </TooltipTrigger>
           <TooltipContent side="right" sideOffset={6}>
             <span className="flex max-w-60 items-center gap-1.5">
-              {account ? (
+              {activeProfile ? (
+                <span className="truncate">{label}</span>
+              ) : account ? (
                 <span className="truncate">{account.name}</span>
               ) : (
                 <SettingsTooltipLabel />

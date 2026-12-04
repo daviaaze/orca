@@ -29,6 +29,7 @@ import {
 } from './profile-routing/managed-browser-profile-hold'
 import { useBrowserPageMountAdmissions } from '../host-guest/retention/browser-page-mount-admission'
 import { takeBackAllFromPhone } from '../../terminal-pane/viewport/take-back-all-from-phone'
+import { ProfileBrowserPaused } from '@/components/orca-profiles/ProfileBrowserPaused'
 
 export default function BrowserPane({
   browserTab,
@@ -42,6 +43,7 @@ export default function BrowserPane({
   chromeShortcutScope?: BrowserChromeShortcutScope
 }): React.JSX.Element {
   const resolvedChromeShortcutScope = chromeShortcutScope ?? (isActive ? 'focused' : 'inactive')
+  const profileBrowserPaused = useAppStore((s) => s.orcaProfileBrowserPaused)
   const activeRuntimeEnvironmentId = useAppStore((s) =>
     runtimeEnvironmentIdOrLocalUnlessTwin(s, browserTab.worktreeId)
   )
@@ -118,6 +120,8 @@ export default function BrowserPane({
       throw new Error('Could not reclaim browser control')
     }
   }, [activeBrowserPageId])
+
+  if (profileBrowserPaused) {return <ProfileBrowserPaused panel />}
 
   if (activeBrowserRuntimeEnvironmentId) {
     const environmentHandle =

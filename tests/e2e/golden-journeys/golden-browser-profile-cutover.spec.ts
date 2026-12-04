@@ -35,9 +35,13 @@ test('isolates same-origin cookies and vaults through A → B → A, including f
   try {
     await installSyntheticSealing(electronApp)
     const a = await activeProfile(orcaPage)
-    const b = (
-      await orcaPage.evaluate(() => window.api.orcaProfiles.createLocal({ name: 'Synthetic B' }))
-    ).profile.id
+    const created = await orcaPage.evaluate(() =>
+      window.api.orcaProfiles.createLocal({ name: 'Synthetic B' })
+    )
+    if ('status' in created) {
+      throw new Error(`Creating Synthetic B was refused: ${created.code}`)
+    }
+    const b = created.profile.id
     const partitionA = await defaultPartition(orcaPage)
     await probe(electronApp, partitionA, `${origin}/?seed=A`)
     const guestA = await probe(electronApp, partitionA, origin, true)
@@ -56,7 +60,10 @@ test('isolates same-origin cookies and vaults through A → B → A, including f
     )
     await expect(
       orcaPage.evaluate((profileId) => window.api.orcaProfiles.switchProfile({ profileId }), b)
-    ).rejects.toThrow('orca_browser_profile_switch_protected_state')
+    ).resolves.toMatchObject({
+      status: 'refused',
+      code: 'orca_browser_profile_switch_protected_state'
+    })
     expect(await activeProfile(orcaPage)).toBe(a)
     expect(await defaultPartition(orcaPage)).toBe(partitionA)
     expect(await loginNames(orcaPage)).toEqual(['A'])
@@ -191,12 +198,16 @@ test('isolates same-origin cookies and vaults through A → B → A, including f
 
 test('fences only browser admission when outgoing native teardown cannot be confirmed @browser-profile-cutover', async ({
   electronApp
-}) => {
+}, testInfo) => {
   const orcaPage = await appPage(electronApp)
   const a = await activeProfile(orcaPage)
-  const b = (
-    await orcaPage.evaluate(() => window.api.orcaProfiles.createLocal({ name: 'Uncommittable B' }))
-  ).profile.id
+  const created = await orcaPage.evaluate(() =>
+    window.api.orcaProfiles.createLocal({ name: 'Uncommittable B' })
+  )
+  if ('status' in created) {
+    throw new Error(`Creating Uncommittable B was refused: ${created.code}`)
+  }
+  const b = created.profile.id
   const partition = await defaultPartition(orcaPage)
   const cookieOrigin = await createCookieOrigin()
   const fault = await electronApp.evaluateHandle(({ session }, partition) => {
@@ -210,12 +221,19 @@ test('fences only browser admission when outgoing native teardown cannot be conf
   try {
     await expect(
       orcaPage.evaluate((profileId) => window.api.orcaProfiles.switchProfile({ profileId }), b)
-    ).rejects.toThrow('orca_browser_profile_rollback_failed_restart_required')
+    ).resolves.toMatchObject({
+      status: 'refused',
+      code: 'orca_browser_profile_rollback_failed_restart_required'
+    })
     expect(await activeProfile(orcaPage)).toBe(a)
+    await expect(
+      orcaPage.getByRole('alert').filter({ hasText: 'The in-app browser is paused' })
+    ).toBeVisible()
+    await orcaPage.screenshot({ path: testInfo.outputPath('after-A4-browser-paused.png') })
     await expect(defaultPartition(orcaPage)).rejects.toThrow('orca_browser_profile_switch_pending')
     await expect(
       orcaPage.evaluate((profileId) => window.api.orcaProfiles.switchProfile({ profileId }), b)
-    ).rejects.toThrow('orca_browser_profile_switch_pending')
+    ).resolves.toMatchObject({ status: 'refused', code: 'orca_browser_profile_switch_pending' })
     await expect(defaultPartition(orcaPage)).rejects.toThrow('orca_browser_profile_switch_pending')
     expect(
       await electronApp.evaluate(

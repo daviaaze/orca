@@ -104,12 +104,16 @@ it('cancels before commit through the existing rollback and preserves outgoing o
 
 it('does not roll back when cancellation races the committed disk owner', async () => {
   const cancellation = new AbortController()
+  let observed: { canCancel: boolean; phase: string } | null = null
+  let cancelAccepted: boolean | undefined
   native.apply.mockImplementation(() => {
-    expect(readActiveProfileSwitch()).toMatchObject({ canCancel: false, phase: 'opening' })
-    expect(cancelActiveProfileSwitch(destination)).toBe(false)
+    observed = readActiveProfileSwitch()
+    cancelAccepted = cancelActiveProfileSwitch(destination)
     cancellation.abort()
   })
   await swapActiveProfile(destination, { signal: cancellation.signal })
+  expect(observed).toMatchObject({ canCancel: false, phase: 'opening' })
+  expect(cancelAccepted).toBe(false)
   expect(index.getOrcaProfileListState(directory).activeProfileId).toBe(destination)
   expect(mainProcessState.activeOrcaProfile?.profile.id).toBe(destination)
   expect(browser.restore).not.toHaveBeenCalled()

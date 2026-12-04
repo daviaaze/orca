@@ -38,11 +38,11 @@ export function orcaProfileDeleteBlockedReason(
   activeProfileId: string | null,
   openedThisRunProfileIds: readonly string[]
 ): OrcaProfileDeleteBlockedReason | null {
-  if (profile.id === activeProfileId) {
-    return 'active'
-  }
   if (profile.id === DEFAULT_LOCAL_ORCA_PROFILE_ID) {
     return 'default'
+  }
+  if (profile.id === activeProfileId) {
+    return 'active'
   }
   if (profile.kind === 'cloud-linked') {
     return 'signed-in'

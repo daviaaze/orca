@@ -2,6 +2,14 @@ import type { Translate } from '@/i18n/use-translate'
 import type { OrcaProfileRefusal } from '../../../../shared/orca-profiles/profile-action-result'
 
 const reasons: Record<string, [string, string]> = {
+  stale_profile_browser_blocker: [
+    'staleBlocker',
+    'This tab or profile changed. Try switching again.'
+  ],
+  orca_profiles_unavailable_in_browser: [
+    'desktopOnly',
+    'Profile management is available in the Orca desktop app.'
+  ],
   orca_profile_switch_canceled: ['canceled', 'Profile switch canceled.'],
   orca_profile_persistence_timeout: [
     'timeout',
@@ -79,10 +87,17 @@ const reasons: Record<string, [string, string]> = {
 }
 
 export function profileFailureText(failure: OrcaProfileRefusal, t: Translate): string {
-  if (failure.code === 'profile_move_incomplete')
+  if (failure.code === 'orca_browser_profile_switch_pending' && !failure.browserPaused) {
+    return t(
+      'profileUx.busy',
+      'Another profile operation is still running. Try again when it finishes.'
+    )
+  }
+  if (failure.code === 'profile_move_incomplete') {
     return t('profileUx.moveIncomplete', 'Could not finish moving {{name}}. Try again.', {
       name: failure.projectName ?? t('profileUx.project', 'the project')
     })
+  }
   const reason = reasons[failure.code]
   return reason
     ? t(`profileUx.${reason[0]}`, reason[1])

@@ -21,3 +21,7 @@ export type ProfileActionResult<T> = T | OrcaProfileRefusal
 export type ResolveProfileBrowserBlockerResult =
   | { status: 'shown' | 'closed'; pageId: string; worktreeId: string | null }
   | OrcaProfileRefusal
+
+export type SwitchOrcaProfileResult =
+  | { status: 'already-active' | 'relaunching' | 'switched' }
+  | OrcaProfileRefusal

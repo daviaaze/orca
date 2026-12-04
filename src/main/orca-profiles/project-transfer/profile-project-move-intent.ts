@@ -21,6 +21,10 @@ import {
   type ProfileProjectMoveIntent,
   type ProfileProjectMoveIntentV1
 } from './profile-project-move-record'
+import {
+  ProfileMoveRecoveryRefusal,
+  type ProfileMoveRefusalSource
+} from './profile-move-recovery-refusal'
 
 const retiringProfileStores = new Map<string, Promise<void>>()
 
@@ -64,7 +68,10 @@ export function removeProfileProjectMoveIntent(userDataPath: string, intentId: s
 export function recoverPendingProfileProjectMoves(
   userDataPath: string,
   profileId?: string,
-  options?: { liveProfileIds?: ReadonlySet<string> }
+  options?: {
+    liveProfileIds?: ReadonlySet<string>
+    liveSource?: () => ProfileMoveRefusalSource | undefined
+  }
 ): number {
   const intents = readPendingProfileProjectMoveIntents(userDataPath).filter(
     (intent) =>
@@ -73,7 +80,12 @@ export function recoverPendingProfileProjectMoves(
       intent.targetProfileId === profileId
   )
   const replays = intents.filter((intent) =>
-    profileProjectMoveNeedsReplay(userDataPath, intent, options?.liveProfileIds)
+    profileProjectMoveNeedsReplay(
+      userDataPath,
+      intent,
+      options?.liveProfileIds,
+      options?.liveSource
+    )
   )
   for (const intent of replays) {
     if (intent.version === 2) {
@@ -93,7 +105,8 @@ export function recoverPendingProfileProjectMoves(
 function profileProjectMoveNeedsReplay(
   userDataPath: string,
   intent: ProfileProjectMoveIntent,
-  liveProfileIds?: ReadonlySet<string>
+  liveProfileIds?: ReadonlySet<string>,
+  liveSource?: () => ProfileMoveRefusalSource | undefined
 ): boolean {
   const { sourceBefore, targetBefore, sourceAfter, targetAfter } =
     intent.version === 2
@@ -104,11 +117,9 @@ function profileProjectMoveNeedsReplay(
     return false
   }
   if (sourceBefore && targetAfter) {
-    if (
-      liveProfileIds?.has(intent.sourceProfileId) ||
-      retiringProfileStores.has(intent.sourceProfileId)
-    ) {
-      throw new Error('profile_move_recovery_requires_source_maintenance')
+    const retiring = retiringProfileStores.has(intent.sourceProfileId)
+    if (liveProfileIds?.has(intent.sourceProfileId) || retiring) {
+      throw new ProfileMoveRecoveryRefusal(intent, retiring ? undefined : liveSource?.())
     }
     return true
   }
