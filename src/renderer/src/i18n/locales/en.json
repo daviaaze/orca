@@ -1,4 +1,25 @@
 {
+  "profileLauncher": {
+    "notFoundTitle": "Profile not found",
+    "notFoundDetail": "The requested profile does not exist in this Orca store. Open the default profile instead?",
+    "openDefault": "Open the default profile",
+    "quit": "Quit",
+    "refusedTitle": "Could not switch profiles",
+    "missingReason": "The requested profile does not exist in this Orca store. Choose an existing profile in Orca.",
+    "invalidReason": "This launcher has an invalid profile ID. Choose a profile in Orca to recreate its launcher.",
+    "busyReason": "Orca is already changing profiles or preparing to restart. Wait for it to finish, then try again.",
+    "quittingReason": "Orca is closing. Wait for it to close, then open this launcher again.",
+    "startupReason": "Orca could not finish starting. Close Orca and try opening this launcher again.",
+    "browserReason": "The built-in browser has tabs with unsaved or active work. Finish or close those tabs in Orca, then try again.",
+    "saveReason": "Orca could not save the current profile in time. Keep Orca open and try again after saving finishes.",
+    "restartReason": "Orca could not safely restore the built-in browser after a profile change. Restart Orca before switching profiles.",
+    "policyReason": "Your organization requires a signed-in profile. Open Orca and choose an eligible profile.",
+    "changedReason": "The selected profile changed while Orca was preparing the switch. Choose the profile again in Orca.",
+    "transferReason": "A project move could not be completed. Open Orca, finish or retry the project move, then try switching again.",
+    "unknownReason": "Orca could not complete the requested profile switch. Check the current profile in Orca and try again.",
+    "failureDetails": "Details: {{code}}",
+    "close": "Close"
+  },
   "agentLaunch": {
     "connectSsh": "Connect to this workspace’s SSH host, then try again.",
     "sshUnavailable": "Terminal launch is unavailable on this SSH host. Open a terminal in the workspace and start the agent there.",
