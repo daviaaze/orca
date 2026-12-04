@@ -17,7 +17,6 @@
     "changedReason": "O perfil selecionado mudou enquanto o Orca preparava a troca. Escolha o perfil novamente no Orca.",
     "transferReason": "Não foi possível concluir a movimentação de um projeto. Abra o Orca, conclua ou tente mover o projeto novamente e depois tente trocar de perfil.",
     "unknownReason": "O Orca não conseguiu concluir a troca de perfil solicitada. Confira o perfil atual no Orca e tente novamente.",
-    "failureDetails": "Detalhes: {{code}}",
     "close": "Fechar"
   },
   "orcaProfiles": {

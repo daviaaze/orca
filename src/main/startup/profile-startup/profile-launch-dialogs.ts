@@ -114,7 +114,6 @@ function profileLaunchFailureOptions(error: unknown): MessageBoxOptions {
     type: 'warning',
     title: translateMain('profileLauncher.refusedTitle', 'Could not switch profiles'),
     message: translateMain(`profileLauncher.${description.key}`, description.text),
-    detail: translateMain('profileLauncher.failureDetails', 'Details: {{code}}', { code }),
     buttons: [translateMain('profileLauncher.close', 'Close')],
     defaultId: 0,
     cancelId: 0,

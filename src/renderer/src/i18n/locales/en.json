@@ -17,7 +17,6 @@
     "changedReason": "The selected profile changed while Orca was preparing the switch. Choose the profile again in Orca.",
     "transferReason": "A project move could not be completed. Open Orca, finish or retry the project move, then try switching again.",
     "unknownReason": "Orca could not complete the requested profile switch. Check the current profile in Orca and try again.",
-    "failureDetails": "Details: {{code}}",
     "close": "Close"
   },
   "agentLaunch": {
