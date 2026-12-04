@@ -13,13 +13,12 @@ import {
   browserManager
 } from '../browser/guest-lifecycle/manager/browser-manager'
 import { browserSiteDisplayController } from '../browser/site-settings/display/browser-site-display-controller'
-import { applyProfileLaunchOverride } from './profile-startup/profile-launch-override'
+import * as profileStartup from './profile-startup/profile-startup-state'
 import { initializeTeamCapabilities } from '../orca-profiles/cloud-auth/initialize-team-capabilities'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { loadWslMoveFence } from '../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { wslHostsGateOpen, wslHostsServing } from '../wsl/host-lifecycle/wsl-host-gate'
-import { createActiveProfileStateStore } from './profile-startup/active-profile-state-store'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { initializeBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
 import { scheduleSecretProtectionGapReport } from '../host/deferred-secret-protection-report'
@@ -139,7 +138,7 @@ export async function initializeReadyFoundation(): Promise<void> {
     state.managedWslCliReconciliationReady = Promise.resolve()
     state.managedWslCliStartupBarrierReady = Promise.resolve()
   }
-  const profile = await applyProfileLaunchOverride(getProfileUserDataPath())
+  const profile = await profileStartup.applyProfileLaunchOverride(getProfileUserDataPath())
   state.activeOrcaProfile = profile
   await initializeTeamCapabilities(getProfileUserDataPath(), profile.profile)
   // Read durable browser hosting ID before window argv stamps it or renderer and lease ownership diverge.
@@ -164,7 +163,7 @@ export async function initializeReadyFoundation(): Promise<void> {
     await loadWslMappedDriveAnswers(getAppEnvironment().getPath('userData'))
   }
   loadWslMoveFence(getAppEnvironment().getPath('userData'))
-  const profileState = await createActiveProfileStateStore({
+  const profileState = await profileStartup.createActiveProfileStateStore({
     userDataPath: getProfileUserDataPath(),
     dataFile: profile.dataFile,
     databaseFile: profile.stateDatabaseFile,

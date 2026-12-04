@@ -11,7 +11,7 @@ import {
   getProfileUserDataPath
 } from '../../orca-profiles/profile-storage-paths'
 import { markOrcaProfileOpenedThisRun } from '../../orca-profiles/profiles-opened-this-run'
-import { createActiveProfileStateStore } from './active-profile-state-store'
+import { createActiveProfileStateStore } from './profile-startup-state'
 import {
   flushActiveProfileBeforeFileMutation,
   flushActiveProfileBeforeRelaunch,
@@ -47,10 +47,8 @@ import {
 import { assertManagedProfileSelection } from '../../orca-profiles/managed-policy/managed-policy-state'
 import { isBackgroundLaunch } from '../../window/activation/foreground-activation-policy'
 
-export type SwapActiveProfileOptions = {
-  /** Must not set quitting/shutdown state; this process stays alive. */
-  onBeforeSwap?: () => void | Promise<void>
-}
+/** Must not set quitting/shutdown state; this process stays alive. */
+export type SwapActiveProfileOptions = { onBeforeSwap?: () => void | Promise<void> }
 
 /** Outgoing daemon PTYs stay detached; browser ownership is prepared under its own admission fence. */
 export function swapActiveProfile(

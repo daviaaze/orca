@@ -95,7 +95,12 @@ const FolderWorkspaceCard = React.memo(function FolderWorkspaceCard({
     [worktree, childrenByParentIdentity, repoMap, hostedReviewCache, prCache, settings]
   )
   return (
-    <WorktreeCard {...props} worktree={worktree} repo={undefined} statusPrDisplay={statusPrDisplay} />
+    <WorktreeCard
+      {...props}
+      worktree={worktree}
+      repo={undefined}
+      statusPrDisplay={statusPrDisplay}
+    />
   )
 })
 

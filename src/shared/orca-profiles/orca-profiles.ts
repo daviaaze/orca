@@ -86,9 +86,7 @@ export type OrcaProfileListResult = OrcaProfileListState & {
   openedThisRunProfileIds: string[]
 }
 
-export type CreateLocalOrcaProfileArgs = {
-  name?: string
-}
+export type CreateLocalOrcaProfileArgs = { name?: string }
 
 export type CreateLocalOrcaProfileResult = OrcaProfileListState & {
   profile: OrcaProfileSummary

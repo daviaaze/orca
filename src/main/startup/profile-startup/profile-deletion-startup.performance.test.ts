@@ -11,7 +11,7 @@ import * as projectMoves from '../../orca-profiles/project-transfer/profile-proj
 import * as backups from '../../orca-profiles/storage/profile-index-backup-recovery'
 import * as paths from '../../orca-profiles/storage/profile-deletion-paths'
 import { sweepDeletedProfileTombstones } from '../../orca-profiles/storage/profile-tombstone-sweep'
-import { applyProfileLaunchOverride } from './profile-launch-override'
+import { applyProfileLaunchOverride } from './profile-startup-state'
 
 let directory = ''
 installFakeAppEnvironment({ getPath: () => directory })

@@ -341,23 +341,27 @@ describe('per-jar quit reservation and cutoff (C5.5)', () => {
 
     // Start quit: jar B's quit write must run immediately even while jar A's unlink is held.
     const quit = restore.flushBrowserSessionCookiesOnQuit()
-    // Give jar B's quit write a few ticks to flush while jar A is STILL held.
-    for (let i = 0; i < 10; i++) {
-      await settle()
+    try {
+      // Atomic publication includes real filesystem I/O; event-loop ticks are not its completion.
+      await vi.waitFor(() => {
+        expect(
+          storedCookies('b').find((c) => c.name === 'sid-b')?.value,
+          'jar B snapshot must publish while jar A unlink remains held'
+        ).toBe('rotated-before-quit')
+      })
+
+      // Post-cutoff Google clear on jar B runs AFTER jar B's quit write, preserving both edits.
+      const postClear = await google.clearGoogleCookiesFromPartition(PART_B)
+      expect(postClear).toBe('cleared')
+      expect(storedCookies('b').map((c) => [c.name, c.value])).toEqual([
+        ['sid-b', 'rotated-before-quit']
+      ])
+    } finally {
+      io.rmHold = null
+      io.rmHoldForPath = null
+      releaseA()
+      await quit
     }
-    expect(storedCookies('b').find((c) => c.name === 'sid-b')?.value).toBe('rotated-before-quit')
-
-    // Post-cutoff Google clear on jar B runs AFTER jar B's quit write, preserving both edits.
-    const postClear = await google.clearGoogleCookiesFromPartition(PART_B)
-    expect(postClear).toBe('cleared')
-    expect(storedCookies('b').map((c) => [c.name, c.value])).toEqual([
-      ['sid-b', 'rotated-before-quit']
-    ])
-
-    io.rmHold = null
-    io.rmHoldForPath = null
-    releaseA()
-    await quit
   })
 
   it('pre-cutoff clear awaiting restore finishes before quit write on the same jar', async () => {

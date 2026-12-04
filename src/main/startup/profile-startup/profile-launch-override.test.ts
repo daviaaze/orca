@@ -14,7 +14,7 @@ import {
 import { persistProfileProjectMoveIntent } from '../../orca-profiles/project-transfer/profile-project-move-intent'
 import { profileProjectMoveIntentPath } from '../../orca-profiles/project-transfer/profile-project-move-record'
 import { hashProfileStatePayload } from '../../persistence/profile-state/documents/profile-state-document-validation'
-import { applyProfileLaunchOverride } from './profile-launch-override'
+import { applyProfileLaunchOverride } from './profile-startup-state'
 import type { OrcaProfileSummary } from '../../../shared/orca-profiles/orca-profiles'
 import { getOrcaProfileIndexPath } from '../../orca-profiles/profile-storage-paths'
 import {

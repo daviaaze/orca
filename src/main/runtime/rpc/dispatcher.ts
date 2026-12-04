@@ -24,10 +24,7 @@ import { admitRpcRequest } from './dispatch/rpc-request-admission-prologue'
 import { resolveOrcadFeatureRequirement, rpcMethodFeatureWait } from './startup/orcad-readiness'
 import { LazyRpcMethodLoader } from './lazy-rpc-method-group'
 import { runProfileOperation } from '../../persistence/loading-store/profile-operation-admission'
-import {
-  isBrowserProfileRpcMethod,
-  runBrowserRpcAdmission
-} from './dispatch/browser-profile-rpc-admission'
+import * as browserRpc from './dispatch/browser-profile-rpc-admission'
 import type { DispatcherOptions, AdmittedUnaryCall } from './dispatch/dispatcher-contracts'
 
 export class RpcDispatcher {
@@ -49,7 +46,7 @@ export class RpcDispatcher {
   }
 
   async dispatch(request: RpcRequest, options?: RpcDispatchStreamingOptions): Promise<RpcResponse> {
-    return runBrowserRpcAdmission(
+    return browserRpc.runBrowserRpcAdmission(
       request.method,
       options,
       (admitted) => this.dispatchAdmitted(request, admitted),
@@ -93,7 +90,7 @@ export class RpcDispatcher {
         meta,
         await runProfileOperation(
           () => this.invokeUnary(admission, options),
-          isBrowserProfileRpcMethod(request.method) ? 'browser' : 'profile'
+          browserRpc.isBrowserProfileRpcMethod(request.method) ? 'browser' : 'profile'
         )
       )
     } catch (error) {
@@ -125,7 +122,7 @@ export class RpcDispatcher {
     reply: (response: RpcResponse) => void,
     options?: RpcDispatchStreamingOptions
   ): Promise<void> {
-    return runBrowserRpcAdmission(
+    return browserRpc.runBrowserRpcAdmission(
       rawRequest.method,
       options,
       (admitted) => this.dispatchStreamingAdmitted(rawRequest, reply, admitted),
@@ -169,7 +166,7 @@ export class RpcDispatcher {
       try {
         const result = await runProfileOperation(
           () => this.invokeUnary({ method, request, params, caller }, options),
-          isBrowserProfileRpcMethod(request.method) ? 'browser' : 'profile'
+          browserRpc.isBrowserProfileRpcMethod(request.method) ? 'browser' : 'profile'
         )
         reply(successResponse(request.id, meta, result))
       } catch (error) {
@@ -191,7 +188,7 @@ export class RpcDispatcher {
           rpcCallContext(this.runtime, request, options, this.pinnedCallerScope, caller, params),
           emit
         )
-      const result = await (isBrowserProfileRpcMethod(request.method)
+      const result = await (browserRpc.isBrowserProfileRpcMethod(request.method)
         ? runProfileOperation(invoke, 'browser')
         : invoke())
       recordRuntimeFeatureInteraction(

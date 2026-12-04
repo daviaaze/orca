@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { resolveMainBundleDir } from '../../worker-threads/worker-thread-entry-path'
-import { redactBrowserHistorySnapshot } from '../../../shared/browser/navigation/browser-history-redaction'
 import { redactBrowserMetadata } from '../../../shared/browser/browser-metadata-redaction'
 import { BrowserWindow } from 'electron'
 import { runBrowserProfileOperation } from '../sessions/browser-profile-admission'
