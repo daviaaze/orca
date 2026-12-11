@@ -19,7 +19,6 @@ import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { loadWslMoveFenceAndMovedChats } from '../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-startup'
 import { wslHostsGateOpen, wslHostsServing } from '../wsl/host-lifecycle/wsl-host-gate'
-import { createProfileStateStoreForStartup } from '../persistence/profile-state/startup/profile-state-startup-authority'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { initializeBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
 import { scheduleSecretProtectionGapReport } from '../host/deferred-secret-protection-report'
@@ -46,10 +45,8 @@ import { followNativeSettingChanges } from './native-setting-subscriptions'
 import { updateGpuAccelerationAboutPanel } from './gpu-recovery/gpu-lifecycle'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { isAgentStatusHooksEnabled } from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { reportProfileStateWriteFailure } from './profile-startup/profile-state-write-failure'
-import { reportProfileStateSaveDelay } from './profile-startup/profile-state-save-delay'
 import { loadWslMappedDriveStartup } from '../wsl/filesystem/wsl-mapped-drive-startup'
-import { makeSwappableStore } from '../persistence/loading-store/store-swap'
+import { createSwappableProfileStore } from './profile-startup/profile-store-startup'
 
 export async function initializeReadyFoundation(): Promise<void> {
   logStartupMilestone('app-ready')
@@ -164,25 +161,7 @@ export async function initializeReadyFoundation(): Promise<void> {
     getAppEnvironment().getPath('userData')
   )
   await loadWslMoveFenceAndMovedChats(getAppEnvironment().getPath('userData'))
-  const profileState = await createProfileStateStoreForStartup({
-    userDataPath: getProfileUserDataPath(),
-    dataFile: profile.dataFile,
-    databaseFile: profile.stateDatabaseFile,
-    profileId: profile.profile.id,
-    runtime: 'desktop',
-    onboardingAgentSurfaceLaunch: activation.isBackgroundLaunch() ? 'background' : 'interactive',
-    initializeHomeWorkspace: !state.isServeMode,
-    storageAuthority: state.isServeMode ? 'runtime' : 'desktop',
-    onPersistenceFailure: reportProfileStateWriteFailure,
-    onPersistenceSaveDelayChanged: reportProfileStateSaveDelay
-  })
-  state.profileStateStartup = {
-    backend: profileState.backend,
-    classification: profileState.classification,
-    runtime: 'desktop',
-    migrated: profileState.migrated
-  }
-  const store = makeSwappableStore(profileState.store)
+  const store = await createSwappableProfileStore(profile)
   state.store = store
   const nativeSettings = createStoreNativeSettingsProjection(store)
   state.nativeSettings = nativeSettings
