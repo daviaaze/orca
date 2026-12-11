@@ -1309,7 +1309,7 @@
 1 src/main/startup/main-process-ipc-bootstrap.ts
 2 src/main/startup/main-process-observers.ts
 1 src/main/startup/main-process-preflight-failure.ts
-24 src/main/startup/main-process-preflight.ts
+22 src/main/startup/main-process-preflight.ts # profile storage initialization moved to profile-storage-preflight.ts
 7 src/main/startup/main-process-ready-backend.ts # one-shot startup foundation + linux realtime scheduling guard for backend-owned desktop mode
 13 src/main/startup/main-process-ready-foundation.ts
 2 src/main/startup/main-process-ready-runtime.ts
@@ -1324,6 +1324,7 @@
 3 src/main/startup/plugin-startup/main-process-plugins.ts
 2 src/main/startup/profile-startup/desktop-profile-instance-lock.ts
 5 src/main/startup/profile-startup/profile-state-recovery-preflight.ts
+3 src/main/startup/profile-startup/profile-storage-preflight.ts # one-shot startup move recovery and deleted-profile cleanup, moved from main-process-preflight.ts
 2 src/main/startup/profile-startup/single-instance-lock.ts
 5 src/main/startup/profile-startup/swap-active-profile.ts # one-shot user-triggered profile switch; same blocking helpers startup already uses (ensureActiveOrcaProfile, setActiveOrcaProfile, initializeBrowserClientHostId), not a hot path
 12 src/main/startup/pty-startup/main-process-pty-startup.ts
