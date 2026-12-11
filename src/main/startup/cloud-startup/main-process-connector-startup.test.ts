@@ -166,6 +166,17 @@ vi.mock('../../orca-profiles/managed-policy/managed-policy-state', () => ({
   isSignInRequiredByManagedPolicy: () => false
 }))
 vi.mock('../quit/app-relaunch', () => ({ relaunchApp: () => {} }))
+vi.mock('../../orca-profiles/project-transfer/profile-active-transfer', () => ({
+  transferActiveProfileProject: async () => ({
+    status: 'transferred',
+    mode: 'move',
+    sourceProfileId: 'ada',
+    targetProfileId: 'next',
+    sourceRepoId: 'repo',
+    targetRepoId: 'repo',
+    targetProjectId: null
+  })
+}))
 vi.mock('../../ipc/browser/desktop-browser-bridge-reconcile', () => ({
   disposeDesktopBrowserBridgeControl: () => {}
 }))
@@ -339,7 +350,7 @@ it('keeps cloud and agent services through a quit veto and saves after a stop th
   }
 })
 
-it('keeps a switched profile fenced when unload is vetoed after restart-committed', async () => {
+it('keeps the source profile fenced when unload is vetoed after a project move commits a relaunch', async () => {
   const { webContents, disposeClose, connector, probe, fenceMainProcessCloudOnQuit, state } =
     await install()
   const { registerOrcaProfileActionHandlers } =
@@ -349,9 +360,9 @@ it('keeps a switched profile fenced when unload is vetoed after restart-committe
     let profileAtPreservation: string | null = null
     let accountAtPreservation: string | null = 'ada'
     registerOrcaProfileActionHandlers(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the switch only hands the store to the mocked persistence boundary.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the move only hands the store to the mocked persistence boundary.
       state.store as Store,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the switch does not use account actions.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the move does not use account actions.
       {} as OrcaAccountService,
       {
         onRelaunchCommitted: () => {
@@ -366,8 +377,14 @@ it('keeps a switched profile fenced when unload is vetoed after restart-committe
     )
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler only reads sender.isDestroyed and sender.send.
     const event = { sender: webContents } as unknown as IpcMainInvokeEvent
-    await fixture.handlers.get('orcaProfiles:switch')!(event, { profileId: 'next' })
-    expect(profileAtPreservation).toBe('next')
+    await fixture.handlers.get('orcaProfiles:transferProject')!(event, {
+      sourceProfileId: 'ada',
+      targetProfileId: 'next',
+      repoId: 'repo',
+      mode: 'move'
+    })
+    expect(profileAtPreservation).toBe('ada')
+    expect(fixture.account).toBe('next')
     expect(accountAtPreservation).toBeNull()
     expect(webContents.send).toHaveBeenCalledWith('app:restart-committed')
     const requestedQuit = vi.fn()

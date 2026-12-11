@@ -29,6 +29,9 @@ vi.mock('../../orca-profiles/profile-index-store', () => ({
 vi.mock('../../orca-profiles/managed-policy/managed-policy-state', () => ({
   isSignInRequiredByManagedPolicy: () => false
 }))
+vi.mock('../../startup/profile-startup/swap-active-profile', () => ({
+  swapActiveProfile: vi.fn()
+}))
 
 import { registerOrcaProfileActionHandlers } from './orca-profile-action-handlers'
 import { readPersistedState } from '../../persistence/persistence-test-harness'
