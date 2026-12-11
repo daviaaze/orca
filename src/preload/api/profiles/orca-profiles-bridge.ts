@@ -5,10 +5,10 @@ import {
   ORCA_PROFILE_SIGN_IN_PROGRESS_CHANGED_CHANNEL,
   ORCA_PROFILE_SWITCHED_CHANNEL,
   type OrcaCloudSignInProgress,
-  type OrcaProfileListResult,
   type SwitchOrcaProfileResult,
   type TransferOrcaProfileProjectResult
 } from '../../../shared/orca-profiles/orca-profiles'
+import type { OrcaProfileListResult } from '../../../shared/orca-profiles/orca-profile-edits'
 import { prepareAndInvokeAppRestart } from '../../renderer/restart/renderer-restart-wiring'
 import { awaitBeforeUnloadCheckpoint } from '../../renderer/renderer-runtime'
 

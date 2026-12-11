@@ -1,4 +1,15 @@
-import { DEFAULT_LOCAL_ORCA_PROFILE_ID, type OrcaProfileSummary } from './orca-profiles'
+import {
+  DEFAULT_LOCAL_ORCA_PROFILE_ID,
+  type OrcaProfileListState,
+  type OrcaProfileSummary
+} from './orca-profiles'
+
+export type OrcaProfileListResult = OrcaProfileListState & {
+  // Gate the multi-profile switcher; default builds use one-profile account menus.
+  multiProfileUi: boolean
+  /** Profiles this run has had open; state of theirs outlives a switch, so deleting one needs a restart. */
+  openedThisRunProfileIds: string[]
+}
 
 export type RenameOrcaProfileArgs = {
   profileId: string

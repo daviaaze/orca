@@ -2,9 +2,9 @@ import { ipcMain } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type {
   OrcaCloudSignInProgress,
-  OrcaProfileAuthStatus,
-  OrcaProfileListResult
+  OrcaProfileAuthStatus
 } from '../../../shared/orca-profiles/orca-profiles'
+import type { OrcaProfileListResult } from '../../../shared/orca-profiles/orca-profile-edits'
 import { getOrcaProfileListState } from '../../orca-profiles/profile-index-store'
 import { isMultiProfileUiEnabled } from '../../orca-profiles/profile-ui-scope'
 import { orcaProfilesOpenedThisRun } from '../../orca-profiles/profiles-opened-this-run'

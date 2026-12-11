@@ -79,13 +79,6 @@ export type OrcaProfileListState = {
   profiles: OrcaProfileSummary[]
 }
 
-export type OrcaProfileListResult = OrcaProfileListState & {
-  // Gate the multi-profile switcher; default builds use one-profile account menus.
-  multiProfileUi: boolean
-  /** Profiles this run has had open; state of theirs outlives a switch, so deleting one needs a restart. */
-  openedThisRunProfileIds: string[]
-}
-
 export type CreateLocalOrcaProfileArgs = {
   name?: string
 }

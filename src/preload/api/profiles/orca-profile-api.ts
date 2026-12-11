@@ -13,7 +13,6 @@ import type {
   FindOrcaProfileProjectsByPathArgs,
   FindOrcaProfileProjectsByPathResult,
   OrcaProfileAuthStatus,
-  OrcaProfileListResult,
   OrcaProfileListState,
   OrcaProfileOrgInviteRevokeArgs,
   OrcaProfileOrgMemberChangeRoleArgs,
@@ -33,6 +32,7 @@ import type {
 } from '../../../shared/orca-profiles/orca-profiles'
 import type {
   DeleteOrcaProfileArgs,
+  OrcaProfileListResult,
   RenameOrcaProfileArgs
 } from '../../../shared/orca-profiles/orca-profile-edits'
 import type {
